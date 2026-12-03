@@ -39,11 +39,12 @@
   // Gamma probability density, parameterized by shape and scale.
   function gammaPdf(x, shape, scale) {
     if (x <= 0) return 0;
-    return Math.exp((shape - 1) * Math.log(x) - x / scale - gammaLog(shape) - shape * Math.log(scale));
+    // return Math.exp((shape - 1) * Math.log(x) - x / scale - gammaLog(shape) - shape * Math.log(scale));
+    return Math.exp((shape - 1) * Math.log(x) - x * scale - gammaLog(shape) + shape * Math.log(scale));
   }
 
   // Mirrors spm_hrf's mixture of Gamma densities, scan-time sampling and sum normalization.
-  function makeHrf_old(p) {
+  function makeHrf(p) {
     var dt = RT / microtimeResolution;
     var n = Math.floor(kernelLength / RT);
     var h = [];
@@ -58,7 +59,7 @@
     return h;
   }
 
-  function makeHrf_attempt2(p) {
+  function makeHrf_copilot2(p) {
     var dt = RT / microtimeResolution;
     var nMicro = Math.round(kernelLength / dt);
 
@@ -87,7 +88,7 @@
     return result;
   }
 
-  function makeHrf(p) {
+  function makeHrf_copilot3(p) {
     var dt = RT / microtimeResolution;
     var nMicro = Math.ceil(kernelLength / dt);
     var microHrf = [];
