@@ -17,7 +17,7 @@ figure(gcf)
 ![Haemodynamic response function.](./HRF.png)
 
 The code allows the HRF to be varied according to six parameters.
-For information about what these parameters mean, you can type:
+For information about what these parameters mean, you can try this [demo](hrf_parameter_demo.md) or type:
 ```matlab
 help spm_hrf
 ```

@@ -8,7 +8,7 @@ Move one slider at a time and compare the red curve with the dashed default. SPM
 
 <script>
 (function () {
-  var base = 'assets/';
+  var base = '../assets/';
   var css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = base + 'hrf_demo.css';
