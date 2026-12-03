@@ -58,7 +58,7 @@
     return h;
   }
 
-  function makeHrf(p) {
+  function makeHrf_attempt2(p) {
     var dt = RT / microtimeResolution;
     var nMicro = Math.round(kernelLength / dt);
 
@@ -85,6 +85,33 @@
     }
 
     return result;
+  }
+
+  function makeHrf(p) {
+    var dt = RT / microtimeResolution;
+    var nMicro = Math.ceil(kernelLength / dt);
+    var microHrf = [];
+
+    // SPM's u = [0:ceil(p(7)/dt)] - p(6)/dt, in microtime-bin units.
+    for (var i = 0; i <= nMicro; i++) {
+      var u = i - p[5] / dt;
+      var response = gammaPdf(u, p[0] / p[2], dt / p[2]);
+      var undershoot = gammaPdf(u, p[1] / p[3], dt / p[3]) / p[4];
+      microHrf.push(response - undershoot);
+    }
+
+    // SPM selects scan-time samples before normalizing their sum.
+    var h = [];
+    var nScans = Math.floor(kernelLength / RT);
+    for (var scan = 0; scan <= nScans; scan++) {
+      h.push(microHrf[scan * microtimeResolution]);
+    }
+
+    var total = h.reduce(function (sum, v) { return sum + v; }, 0);
+    if (Math.abs(total) > 1e-14) {
+      h = h.map(function (v) { return v / total; });
+    }
+    return h;
   }
 
   function make(tag, attrs, text) {
