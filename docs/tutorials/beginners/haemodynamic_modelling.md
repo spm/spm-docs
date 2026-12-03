@@ -94,7 +94,7 @@ figure(gcf)
 
 ![Design matrix.](./design_matrix.png)
 
-In the above matrix, the first four columns are supposeed to model different types of task, white the final 10 columns would model smooth drifts in the overall BOLD signal.
+In the above matrix, the first four columns are supposed to model different types of task, white the final five columns would model a constant baseline with smooth drifts in the overall BOLD signal.
 
 
 ## Simulating an fMRI Time Series
@@ -153,14 +153,14 @@ Xa   = S*X;
 [p,t] = t_stat(ya,Xa,c)
 ```
 
-In the above example, p should typically not indicate statistical significance.
-However, specifying the following contrast vector, and then copy/pasting the above code into MATLAB, should give small p values:
+In the above example (using the ``t_stat.m`` function created during the linear modelling tutorial), ``p`` should typically not indicate statistical significance.
+However, specifying the following contrast vector, and then copy/pasting the above code into MATLAB, should usually give small p values:
 ```matlab
 c     = [1 -1 -1 1  0 0 0 0 0];
 [p,t] = t_stat(ya,Xa,c)
 ```
 
-We can also do F tests this way. For example, to test whether a statisticaly significant amount of variance is explained by any of the task types, we could do an F test with the following contrast matrix:
+We can also do F tests this way. For example, to test whether a statisticaly significant amount of variance is explained by any of the task types, we could do an F test (with the ``F_stat.m`` created during the linear modelling tutorial) with the following contrast matrix:
 ```matlab
 C     = [1 0 0 0  0 0 0 0 0
          0 1 0 0  0 0 0 0 0
@@ -168,5 +168,3 @@ C     = [1 0 0 0  0 0 0 0 0
          0 0 0 1  0 0 0 0 0];
 [p,F] = F_stat(ya,Xa,C)
 ```
-
-
