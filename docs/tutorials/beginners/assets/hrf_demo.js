@@ -43,7 +43,7 @@
   }
 
   // Mirrors spm_hrf's mixture of Gamma densities, scan-time sampling and sum normalization.
-  function makeHrf(p) {
+  function makeHrf_old(p) {
     var dt = RT / microtimeResolution;
     var n = Math.floor(kernelLength / RT);
     var h = [];
@@ -56,6 +56,35 @@
     var total = h.reduce(function (sum, v) { return sum + v; }, 0);
     if (Math.abs(total) > 1e-14) h = h.map(function (v) { return v / total; });
     return h;
+  }
+
+  function makeHrf(p) {
+    var dt = RT / microtimeResolution;
+    var nMicro = Math.round(kernelLength / dt);
+
+    var h = [];
+    for (var i = 0; i < nMicro; i++) {
+      var u = i * dt - p[5];
+
+      var response = gammaPdf(u, p[0] / p[2], dt / p[2]);
+      var undershoot = gammaPdf(
+        u,
+        p[1] / p[3],
+        dt / p[3]
+      ) / p[4];
+
+      h.push(response - undershoot);
+    }
+
+    var total = h.reduce(function (sum, v) { return sum + v; }, 0);
+    h = h.map(function (v) { return v / total; });
+
+    var result = [];
+    for (var i = 0; i <= kernelLength / RT; i++) {
+      result.push(h[i * microtimeResolution]);
+    }
+
+    return result;
   }
 
   function make(tag, attrs, text) {
