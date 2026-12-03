@@ -39,8 +39,7 @@
   // Gamma probability density, parameterized by shape and scale.
   function gammaPdf(x, shape, scale) {
     if (x <= 0) return 0;
-    // return Math.exp((shape - 1) * Math.log(x) - x / scale - gammaLog(shape) - shape * Math.log(scale));
-    return Math.exp((shape - 1) * Math.log(x) - x * scale - gammaLog(shape) + shape * Math.log(scale));
+    return Math.exp((shape - 1) * Math.log(x) - x / scale - gammaLog(shape) - shape * Math.log(scale));
   }
 
   // Mirrors spm_hrf's mixture of Gamma densities, scan-time sampling and sum normalization.
@@ -52,8 +51,8 @@
     // SPM's u = [0:ceil(p(7)/dt)] - p(6)/dt, in microtime-bin units.
     for (var i = 0; i <= nMicro; i++) {
       var u = i - p[5] / dt;
-      var response = gammaPdf(u, p[0] / p[2], dt / p[2]);
-      var undershoot = gammaPdf(u, p[1] / p[3], dt / p[3]) / p[4];
+      var response = gammaPdf(u, p[0] / p[2], p[2] / dt);
+      var undershoot = gammaPdf(u, p[1] / p[3], p[3] / dt) / p[4];
       microHrf.push(response - undershoot);
     }
 
@@ -63,6 +62,7 @@
     for (var scan = 0; scan <= nScans; scan++) {
       h.push(microHrf[scan * microtimeResolution]);
     }
+
 
     var total = h.reduce(function (sum, v) { return sum + v; }, 0);
     if (Math.abs(total) > 1e-14) {
