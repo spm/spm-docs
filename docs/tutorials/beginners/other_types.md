@@ -41,10 +41,10 @@ Available integer types are:
 * **uint64** Unsigned 64 bit integers. Eight bytes. Values range from 0 to 18446744073709551615.
 * **int64** Signed 64 bit integers. Eight bytes. Values range from -9223372036854775808 to 9223372036854775807.
 
-In practice, neuroimagers store most images iin int16, often with a scalefactor in the image headers to convert them to quantitative values.
+In practice, neuroimagers store most images in int16, often with a scale-factor in the image headers to convert them to quantitative values.
 
 ### Logicals
-Locical values are another datatype, which encode "true" or "false". "True" is stored as one, while "false" is stored as zero.
+Logical values are another datatype, which encode "true" or "false". "True" is stored as one, while "false" is stored as zero.
 In MATLAB, the main logical operations are:
 
 * ``&``, which indicates the element-wise logical ``and`` operation, where the output is only true if both inputs are true. 

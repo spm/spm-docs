@@ -16,7 +16,7 @@ figure(gcf)
 
 ![Haemodynamic response function.](./HRF.png)
 
-The code allows the HRF to be varied according to seven parameters.
+The code allows the HRF to be varied according to six parameters.
 For information about what these parameters mean, you can type:
 ```matlab
 help spm_hrf
@@ -94,7 +94,7 @@ figure(gcf)
 
 ![Design matrix.](./design_matrix.png)
 
-In the above matrix, the first four columns are supposed to model different types of task, white the final five columns would model a constant baseline with smooth drifts in the overall BOLD signal.
+In the above matrix, the first four columns are supposed to model different types of task, while the final five columns would model a constant baseline with smooth drifts in the overall BOLD signal.
 
 
 ## Simulating an fMRI Time Series

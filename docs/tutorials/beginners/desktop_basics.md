@@ -71,7 +71,6 @@ cd CLNE0068
 ## Variables
 - Their names can be a mix of letters and numbers but they begin with a letter
 - Their names are case sensitive
-- Their names must be no longer than 31 characters in length
 - They can be:
 
     - A string

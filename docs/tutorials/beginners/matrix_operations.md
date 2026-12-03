@@ -127,7 +127,7 @@ m = 35;              % Plane to show
 to_view = [1 2 3 4]; % Components to show
 
 for i=1:4 % Show the first four components
-    j = to_view[i];
+    j = to_view(i);
 
     % The jth component image (in 3D)
     uj = reshape(U(:,j),d(1:3))*S(j,j);
