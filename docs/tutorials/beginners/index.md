@@ -24,6 +24,7 @@
     * [Introducing SPM](installing_spm.md). How to install SPM and check that it is working.
     * [Statistical Tests](linear_model.md). How t and F tests are implemented in SPM.
     * [Haemodynamic Modelling](haemodynamic_modelling.md). Modifications for working with fMRI data.
+    * [Interactive HRF Parameter Demo](hrf_parameter_demo.md). Explore the effects of the six shape and timing parameters in SPM's HRF.
 
 * **BSc Example Data**
 
@@ -39,4 +40,3 @@
     * [VBM Display & Check Reg](vbm/displaying_images.md)
     * [VBM Image processing](vbm/image_processing.md)
     * [VBM Statistical Analysis](vbm/statistical_analysis.md)
-
