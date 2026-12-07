@@ -8,6 +8,12 @@ This tutorial introduces the complete statistical workflow in SPM:
 2. **Statistical inference and multiple comparisons:** turning parameter maps (`beta_*.nii`) into contrast (`con_*.nii`) and statistic maps (`spmT_*.nii` / `spmF_*.nii`), correcting for thousands of voxels with **Random Field Theory**, and reading an **SPM Results Table**.
 3. **Second-level (group) analysis:** combining participants' first-level contrast images to make inferences that generalise across the population.
 
+!!! info "How this page fits with the tutorials"
+    This page explains the ideas behind the [first-level](first_level.md) and [second-level](second_level_example.md) tutorials. Each interactive figure ends with a **Live MATLAB** box whose code changes as you use the figure. Copy it into MATLAB with SPM on the path (start it with `spm fmri`).
+
+    - Boxes marked *on your own data* read the `SPM.mat` from your first-level analysis: make your first-level results folder (the one you created for `SPM.mat`) the current folder before running them, and do it after **Estimate**.
+    - The other boxes need no data and reproduce the numbers shown in the figure.
+
 ---
 
 ## First-Level Analysis: Multiple Linear Regression at Every Voxel
@@ -33,12 +39,30 @@ If you simply plug a sharp on/off square wave (1 during stimulus, 0 during rest)
 To turn a sequence of experimental stimuli into a realistic predicted BOLD curve, we **convolve** the stimulus timeline with the HRF. You do not need to memorise any convolution integral to understand what this does: imagine dropping a copy of the delayed, smooth HRF curve at every moment a stimulus occurs and **adding all of those overlapping curves together**. When stimuli happen close together, their HRF waves pile up; when a stimulus stays on for a whole block, they blend into a smooth, delayed plateau.
 
 ```matlab
-% Canonical SPM HRF sampled every 0.5 seconds (peaks around ~5 s)
-hrf = spm_hrf(0.5);
+dt     = 0.5;                                % time step (seconds)
+t      = (0:dt:60)';                         % a 60-second timeline
+hrf    = spm_hrf(dt);                        % canonical SPM HRF (peaks at about 5 s)
+onsets = [6 14 19 34 42];                    % stimulus times (s)
+stim   = zeros(size(t));  stim(round(onsets/dt) + 1) = 1;
+x      = conv(stim, hrf);  x = x(1:numel(stim));   % one HRF per stimulus, added up
+figure; plot(t, stim, t, x/max(x)); legend('stimuli', 'predicted BOLD')
+```
 
-% Convolve a stimulus timeline with the HRF to build a design matrix column
-x = conv(stim, hrf);
-x = x(1:length(stim));
+SPM builds the columns of your first-level design matrix in the same way from the onsets you entered (`r1.famous` etc.). It uses a finer time grid of `TR/16` seconds and then reads off one value per scan. You can check this on your own model: run the following in your first-level results folder after **Specify 1st-level**:
+
+```matlab
+load('SPM.mat');
+ons  = SPM.Sess(1).U(1).ons;                       % famous-face onsets in run 1 (s), i.e. r1.famous
+dt   = SPM.xY.RT / SPM.xBF.T;                      % SPM's fine time step (2/16 s)
+n    = SPM.nscan(1);                               % scans in run 1
+t    = (0:n*SPM.xBF.T - 1)' * dt;                  % fine timeline for run 1
+stim = zeros(size(t));
+for on = ons(:)'
+    stim(t >= on & t < on + 1) = 1;                % 1-second events
+end
+x    = conv(stim, spm_hrf(dt));  x = x(1:numel(t));
+x    = x((0:n-1)*SPM.xBF.T + SPM.xBF.T0);          % one value per scan, as SPM does
+corr(x, SPM.xX.X(1:n, 1))                          % close to 1: the same as SPM's 'Famous' column
 ```
 
 <div class="stats-lab" data-stats-widget="hrf-conv"></div>
@@ -50,11 +74,15 @@ The canonical HRF is only an average shape. In practice, blood vessels in one br
 SPM handles small timing shifts **linearly** by adding a second column to the design matrix: the stimuli convolved with the **temporal derivative** (the slope, $d\,\text{HRF}/dt$) of the canonical HRF. Adding a small positive multiple of the slope lifts the rising edge and lowers the falling edge (shifting the predicted peak **earlier**); adding a negative multiple shifts the peak **later**.
 
 ```matlab
-hrf  = spm_hrf(0.25);
-dhrf = [0; diff(hrf)] / 0.25;   % Temporal derivative (slope of HRF)
-X    = [hrf, dhrf];             % Flexible 2-column basis
-beta = X \ y_shifted;
+dt   = 0.25;
+hrf  = spm_hrf(dt);                           % canonical HRF
+y    = spm_hrf(dt, [6 16 1 1 6 1.2 32]);      % a "true" response that peaks 1.2 s late
+dhrf = gradient(hrf) / dt;                    % temporal derivative (slope of the HRF)
+X    = [hrf, dhrf];                           % flexible 2-column basis
+beta = X \ y                                  % beta(2) < 0: the response is late
 ```
+
+In the [first-level tutorial](first_level.md) you choose `Time derivatives`, which is why every condition there has two columns (e.g. column 1 for famous faces and column 2 for its derivative).
 
 <div class="stats-lab" data-stats-widget="hrf-deriv"></div>
 
@@ -62,18 +90,29 @@ beta = X \ y_shifted;
 
 Real fMRI voxel time courses also contain large non-neural fluctuations:
 
-- **Low-frequency baseline drifts:** slow scanner warming and physiological drifts modelled by a set of low-frequency **Discrete Cosine Transform (DCT) basis functions** (controlled by a high-pass filter cutoff, typically 128 seconds). Note that SPM applies this high-pass drift model under the hood without displaying the DCT columns in its graphical design matrix.
+- **Low-frequency baseline drifts:** slow scanner and physiological drifts modelled by a set of low-frequency **Discrete Cosine Transform (DCT) basis functions** (controlled by a high-pass filter cutoff, typically 128 seconds). Note that SPM applies this high-pass drift model under the hood (it filters both the data and the design matrix) without displaying the DCT columns in its graphical design matrix. For a 208-scan run with TR = 2 s, the 128 s cutoff gives 6 cosine columns per run.
 - **Residual head motion:** because rigid-body realignment is never 100% perfect, we include the 6 estimated motion parameters (`rp_*.txt`: 3 translations, 3 rotations) as confound columns.
 
-Why bother adding all of these extra columns if we only care about the stimulus? Because any unmodelled drift or motion spike ends up inside the residuals ${\bf r} = {\bf y} - {\bf X}\hat{\beta}$, inflating the estimated noise variance (`ResMS.nii`) and dragging down your $t$-statistic. Modelling confounds cleanly absorbs that unwanted variance and boosts statistical sensitivity to true neural effects.
+Why bother adding all of these extra columns if we only care about the stimulus? Because any unmodelled drift or motion spike ends up inside the residuals ${\bf r} = {\bf y} - {\bf X}\hat{\beta}$, inflating the estimated noise variance (`ResMS.nii`) and dragging down your $t$-statistic. Modelling confounds cleanly absorbs that unwanted variance and boosts statistical sensitivity to true neural effects. (Each extra column also costs one degree of freedom, so only add confounds that are likely to matter.)
+
+You can rebuild this full model for one voxel of your own data. Run this in your first-level results folder after **Estimate**; `[42 -52 -18]` is in the right fusiform gyrus, but you can use any peak from your results table:
 
 ```matlab
-% Assemble full first-level design matrix: Stim*HRF, dHRF, 6 motion, DCT drift, Constant
-X    = [stim_hrf, stim_dhrf, rp_motion, spm_dctmtx(64, 3), ones(64, 1)];
-beta = X \ y;
-r    = y - X*beta;
-v    = sum(r.^2) / (size(X,1) - rank(X));   % Residual variance (ResMS.nii)
+load('SPM.mat');
+n      = SPM.nscan(1);                               % scans in run 1
+xyz    = SPM.xVol.M \ [42; -52; -18; 1];             % MNI mm -> voxel indices
+y      = spm_get_data(SPM.xY.VY(1:n), xyz(1:3));      % this voxel's run-1 time course
+stim   = SPM.xX.X(1:n, [1 3 5]);                     % Famous, Unfamiliar, Scrambled (x HRF)
+dstim  = SPM.xX.X(1:n, [2 4 6]);                     % their temporal derivatives
+motion = SPM.xX.X(1:n, 7:12);                        % 6 realignment parameters
+drift  = SPM.xX.K(1).X0;                             % cosine drift basis (high-pass filter)
+X      = [stim, dstim, motion, drift, ones(n, 1)];
+beta   = X \ y;
+r      = y - X*beta;
+v      = sum(r.^2) / (n - rank(X))                   % residual variance (cf. ResMS.nii)
 ```
+
+Note that the DCT columns come from `SPM.xX.K(1).X0`. `spm_dctmtx` would also give you cosines, but its first column is a constant, which would duplicate the `ones` column. The code box under the figure lets you switch the confounds on and off for your own voxel.
 
 <div class="stats-lab" data-stats-widget="full-glm"></div>
 
@@ -83,8 +122,10 @@ v    = sum(r.^2) / (size(X,1) - rank(X));   % Residual variance (ResMS.nii)
 
 The beta images (`beta_0001.nii`, …) are only parameter estimates — they are not yet statistical maps. To test a hypothesis, we specify a **contrast vector** (or matrix) that takes a weighted combination of the beta maps:
 
-- **T contrast (single row):** tests a directional hypothesis — for example `[1 0 0 ...]` tests for a positive effect of column 1 (`con_0001.nii`), while `[-1 0 0 ...]` tests for a negative effect (deactivation). Dividing the contrast by its standard error produces a **T-map** (`spmT_*.nii`).
-- **F contrast (one or more rows):** tests whether a group of columns *jointly* explains significant variance regardless of direction — for example, a 2-row contrast over `[HRF, dHRF]` tests for *any* stimulus effect, and a 6-row identity block over the motion columns tests where head motion explains signal variance (typically lighting up the edges of the brain).
+- **T contrast (single row):** tests a directional hypothesis — for example `[1 0 0 ...]` tests for a positive effect of column 1 (`con_0001.nii`), while `[-1 0 0 ...]` tests for a negative effect (deactivation). Dividing the contrast by its standard error produces a **T-map** (`spmT_*.nii`). In the [first-level tutorial](first_level.md), *Faces − Scrambled* is `[0.5 0 0.5 0 -1 0  0 0 0 0 0 0  0.5 0 0.5 0 -1 0  0 0 0 0 0 0  0 0]`: the average of famous and unfamiliar faces minus scrambled faces, in both runs, ignoring the derivative and motion columns.
+- **F contrast (one or more rows):** tests whether a group of columns *jointly* explains significant variance regardless of direction (it writes `ess_*.nii` and `spmF_*.nii`) — for example, `[eye(6) zeros(6) eye(6)]` in the tutorial tests for *any* effect of the three stimulus types and their derivatives, and an identity block over the motion columns tests where head motion explains signal variance (typically lighting up the edges of the brain).
+
+If you leave off trailing zeros, SPM pads the contrast with zeros for the remaining columns. That is why the 6×18 matrix `[eye(6) zeros(6) eye(6)]` works for the 26-column design.
 
 ### The Multiple Comparisons Problem: Bonferroni vs. Random Field Theory
 
@@ -98,9 +139,18 @@ There are two main ways to control the **Family-Wise Error (FWE)** rate — the 
 If you have a strong anatomical hypothesis *before* running the experiment, you can also restrict the correction to a smaller region of interest (**Small Volume Correction, SVC**), or inspect the uncorrected $p$-value for a single pre-specified voxel.
 
 ```matlab
-N      = 4096;                           % Number of voxels in search volume
-u_bonf = spm_invNcdf(1 - 0.05 / N);      % Bonferroni Z-threshold (independent voxels)
-resels = N / max(1, fwhm^2);             % Effective resolution elements (smooth map)
+N      = 4096;                                % voxels in a 64 x 64 search area
+fwhm   = 6;                                   % smoothness, in voxels
+u_bonf = spm_invNcdf(1 - 0.05/N)              % Bonferroni Z threshold (independent voxels)
+R      = [1 0 N/fwhm^2 0];                    % resel counts for a 2D image (113.8 resels)
+u_rft  = spm_uc(0.05, [1 1], 'Z', R, 1, N)    % Random Field Theory threshold: lower
+```
+
+For your own first-level model, SPM stores the search volume and its resel counts in `SPM.mat`, and this line (run in your results folder) gives the FWE-corrected $T$ threshold printed under the results table:
+
+```matlab
+load('SPM.mat');
+u = spm_uc(0.05, [1 SPM.xX.erdf], 'T', SPM.xVol.R, 1, SPM.xVol.S)
 ```
 
 <div class="stats-lab" data-stats-widget="rft-mcp"></div>
@@ -114,7 +164,9 @@ When SPM displays results, it produces a glass brain and a detailed **Results Ta
   - **`p(FWE-corr)` (peak-level):** the Family-Wise Error corrected $p$-value using Random Field Theory — your main criterion for whole-brain significance ($p_{\text{FWE}} < 0.05$).
   - **`T` (or `F`) and `Z_E`:** the peak statistic and its equivalent $Z$-score.
   - **`p(unc)`:** uncorrected $p$-value (valid only for a single pre-specified voxel hypothesis).
-  - **`x, y, z {mm}`:** standard MNI/ICBM coordinates in millimetres. The **darkest bold row** marks the strongest peak in a blob (cluster), while **lighter rows indented underneath** list secondary local peaks inside the same blob.
+  - **`x, y, z {mm}`:** standard MNI/ICBM coordinates in millimetres. The **bold** row marks the strongest peak in a blob (cluster), while the plain rows underneath list other local peaks in the same blob that are more than 8 mm away from it.
+
+The table in the figure below is a realistic made-up example for the 26-column face model of the first-level tutorial, not real results.
 
 <div class="stats-lab" data-stats-widget="spm-table"></div>
 
@@ -128,34 +180,30 @@ Simply concatenating every participant's raw time series into one giant first-le
 
 Instead, SPM uses a two-stage **summary-statistics (random-effects)** approach:
 
-1. **First level (for each participant):** preprocess the scans, fit the first-level GLM, and write out one smoothed, spatially normalised contrast image (`con_0001.nii`).
+1. **First level (for each participant):** preprocess the scans, fit the first-level GLM, and write out one contrast image (`con_0001.nii`), which is already spatially normalised and smoothed because the data were. In the course, each student copies this file to the shared folder and renames it after their participant (e.g. `sub05.nii`).
 2. **Second level (across participants):** enter those $N$ contrast images (one per person) into a new GLM.
    - **One-sample $t$-test:** design matrix is a single column of `1`s — tests whether the population average contrast is greater than zero.
    - **Two-sample $t$-test:** two indicator columns (e.g., Controls vs. Patients) with contrast `[1 -1]`.
    - **One-way ANOVA / ANCOVA:** three or more group columns (plus optional covariates like age), tested with an $F$-contrast for any difference across groups.
 
+This runs a one-sample $t$-test at one voxel on the contrast images the class has copied to the shared folder (it reads each image's value at MNI `[42 -52 -18]`; change the folder if yours differs):
+
 ```matlab
-% Second-level one-sample t-test across N participants' con_0001.nii values
-X2   = ones(N, 1);
-beta = X2 \ con_vals;
-t    = mean(con_vals) / (std(con_vals) / sqrt(N));
-p    = spm_Tcdf(-t, N - 1);
+P        = spm_select('FPList', 'S:\FBS_CLNE0068_students\Faces_2nd_level', '^sub.*\.nii$');
+V        = spm_vol(P);                               % one contrast image per participant
+xyz      = V(1).mat \ [42; -52; -18; 1];             % MNI mm -> voxel indices
+con_vals = spm_get_data(V, xyz(1:3));                % one value per participant
+N    = numel(con_vals);
+X2   = ones(N, 1);                                   % design matrix: a column of ones
+beta = X2 \ con_vals                                 % = mean(con_vals)
+t    = mean(con_vals) / (std(con_vals) / sqrt(N))    % one-sample t statistic
+p    = 1 - spm_Tcdf(t, N - 1)                        % one-tailed p-value
 ```
+
+The [second-level tutorial](second_level_example.md) fits the same kind of model at every voxel, with age and sex added as covariates.
 
 <div class="stats-lab" data-stats-widget="second-level"></div>
 
----
-
-## Further Reading and Videos
-
-- *Human Brain Function* (2nd ed.):
-  - [Chapter 7 — The General Linear Model](https://www.fil.ion.ucl.ac.uk/spm/doc/books/hbf2/pdfs/Ch7.pdf)
-  - [Chapter 8 — Contrasts and Classical Inference](https://www.fil.ion.ucl.ac.uk/spm/doc/books/hbf2/pdfs/Ch8.pdf)
-  - [Chapter 14 — Random Field Theory](https://www.fil.ion.ucl.ac.uk/spm/doc/books/hbf2/pdfs/Ch14.pdf)
-- SPM Course Lectures (YouTube):
-  - [General Linear Model & fMRI Time Series](https://www.youtube.com/watch?v=Didz0hGzx2M)
-  - [Contrasts & Statistical Inference](https://www.youtube.com/watch?v=kbeCUwU5mxg)
-  - [Random Field Theory & Multiple Comparisons](https://www.youtube.com/watch?v=PrYpYsu8iTw)
 
 <script>
 (function(){
@@ -167,12 +215,19 @@ var b=bases[i];
 var l=document.createElement('link');
 l.rel='stylesheet';
 l.href=b+'fmri_stats_demo.css';
-l.onload=function(){
+// Load the script once the stylesheet has finished, even if it reports an error
+// (e.g. its web fonts are blocked). A missing script means a wrong path: try the next one.
+var started=false;
+function loadScript(){
+if(started){return;}
+started=true;
 var s=document.createElement('script');
 s.src=b+'fmri_stats_demo.js';
+s.onerror=function(){l.remove();s.remove();tryLoad(i+1);};
 document.head.appendChild(s);
-};
-l.onerror=function(){tryLoad(i+1);};
+}
+l.onload=loadScript;
+l.onerror=loadScript;
 document.head.appendChild(l);
 }
 tryLoad(0);

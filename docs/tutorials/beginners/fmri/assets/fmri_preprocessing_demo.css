@@ -791,6 +791,40 @@
   background: var(--p-code-hl);
 }
 
+.prep-matlab-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prep-subj {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--p-font-mono);
+  font-size: 11px;
+  color: var(--p-ink-muted);
+  cursor: text;
+}
+
+.prep-subj-input {
+  width: 3.2em;
+  padding: 2px 4px;
+  font-family: var(--p-font-mono);
+  font-size: 11px;
+  color: var(--p-ink);
+  background: var(--p-surface);
+  border: 1px solid var(--p-rule-strong);
+  border-radius: 2px;
+}
+
+.prep-subj-input:focus-visible {
+  outline: 2px solid var(--p-c-cobalt);
+  outline-offset: 1px;
+}
+
+.prep-matlab-code .tok-str { color: var(--p-c-teal); }
 .prep-matlab-code .tok-cm { color: var(--p-code-comment); font-style: italic; }
 .prep-matlab-code .tok-kw { color: var(--p-code-keyword); font-weight: 500; }
 .prep-matlab-code .tok-num { color: var(--p-code-num); }

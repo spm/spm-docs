@@ -613,6 +613,8 @@
 .stats-spm-table td.is-left,
 .stats-spm-table th.is-left {
   text-align: left !important;
+  padding-left: 14px !important;
+  white-space: nowrap;
 }
 
 .stats-spm-table tr.is-row {
@@ -661,12 +663,21 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  min-width: 28px;
-  padding: 2px 4px;
+  min-width: 22px;
+  padding: 2px 3px;
   border: 1px solid var(--s-rule-strong);
   border-radius: 2px;
   background: var(--s-surface);
   font-size: 10.5px;
+}
+
+.stats-con-sep {
+  align-self: center;
+  margin: 0 2px 0 6px;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--s-ink-muted);
 }
 
 .stats-con-cell.is-pos { background: var(--s-c-verm-soft); border-color: var(--s-c-verm); color: var(--s-c-verm); font-weight: 600; }
@@ -785,6 +796,7 @@
   background: var(--s-code-hl);
 }
 
+.stats-matlab-code .tok-str { color: var(--s-c-teal); }
 .stats-matlab-code .tok-cm { color: var(--s-code-comment); font-style: italic; }
 .stats-matlab-code .tok-kw { color: var(--s-code-keyword); font-weight: 500; }
 .stats-matlab-code .tok-num { color: var(--s-code-num); }

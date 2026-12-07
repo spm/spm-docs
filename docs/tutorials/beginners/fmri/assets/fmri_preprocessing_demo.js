@@ -347,17 +347,69 @@
     var code = cmIdx >= 0 ? line.slice(0, cmIdx) : line;
     var cm = cmIdx >= 0 ? line.slice(cmIdx) : '';
     var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-    var out = esc(code)
-      .replace(/\b(spm_matrix|spm_imatrix|spm_smooth|mean|sum|sqrt|log|log2|sin|cos|exp|pi|linspace|meshgrid|interp1|interp2|histcounts2|conv2|fspecial|normpdf|max|min|det|zeros|ones)\b/g, '<span class="tok-kw">$1</span>')
-      .replace(/(-?\b\d+(?:\.\d+)?\b)/g, '<span class="tok-num">$1</span>');
+    // Split off quoted strings so file names are not mangled by number highlighting.
+    // A quote straight after a name, ')', ']', '}', '.' or another quote is MATLAB's transpose.
+    var parts = [], buf = '', inStr = false;
+    for (var ci = 0; ci < code.length; ci++) {
+      var ch = code.charAt(ci);
+      if (ch === "'") {
+        if (inStr) { buf += ch; parts.push(buf); buf = ''; inStr = false; continue; }
+        var prev = ci > 0 ? code.charAt(ci - 1) : ' ';
+        if (!/[A-Za-z0-9_)\]}.']/.test(prev)) { parts.push(buf); buf = ch; inStr = true; continue; }
+      }
+      buf += ch;
+    }
+    if (inStr) { parts.push(buf); } else { parts.push(buf); }
+    if (parts.length % 2 === 0) parts.push('');
+    var out = parts.map(function (part, i) {
+      if (i % 2 === 1) return '<span class="tok-str">' + esc(part) + '</span>';
+      return esc(part)
+        .replace(/\b(spm_matrix|spm_imatrix|spm_smooth|spm_vol|spm_read_vols|spm_slice_vol|spm_sample_vol|spm_check_registration|spm_coreg|mean|sum|sqrt|log|log2|sin|cos|exp|pi|linspace|meshgrid|interp1|interp2|histcounts2|histogram|gradient|round|load|plot|figure|imagesc|subplot|max|min|det|zeros|ones|numel|reshape|for|end)\b/g, '<span class="tok-kw">$1</span>')
+        .replace(/(-?\b\d+(?:\.\d+)?\b)/g, '<span class="tok-num">$1</span>');
+    }).join('');
     if (cm) out += '<span class="tok-cm">' + esc(cm) + '</span>';
     return out;
   }
 
-  function createMatlabBox(titleText) {
+  /* Participant number shared by every code box (and remembered between pages),
+     so that copied code points at the student's own files: sub-XX -> sub-05 */
+  var SUBJ_KEY = 'clne0068.participant';
+  var subjState = { id: '', boxes: [] };
+  try { subjState.id = window.localStorage.getItem(SUBJ_KEY) || ''; } catch (e) {}
+  function subjId() {
+    var s = String(subjState.id || '').replace(/[^0-9A-Za-z]/g, '');
+    return s || 'XX';
+  }
+  function applySubj(txt) { return txt.replace(/sub-XX/g, 'sub-' + subjId()); }
+
+  function createMatlabBox(titleText, opts) {
+    opts = opts || {};
     var copyBtn = el('button', { class: 'prep-btn prep-btn-sm', type: 'button', text: 'Copy MATLAB' });
     var pre = el('pre', { class: 'prep-matlab-code' });
     var currentRaw = '';
+    var lastLines = [], lastFlash = null;
+    var subjInput = null;
+
+    function renderLines(flashTag) {
+      currentRaw = lastLines.map(function (l) { return applySubj(typeof l === 'string' ? l : l.text); }).join('\n');
+      pre.innerHTML = lastLines.map(function (l) {
+        var txt = applySubj(typeof l === 'string' ? l : l.text);
+        var flash = typeof l === 'object' && flashTag && l.tag === flashTag;
+        return '<span class="prep-code-line' + (flash ? ' is-flash' : '') + '">' + highlightMatlabLine(txt) + '</span>';
+      }).join('');
+    }
+
+    if (opts.subject) {
+      subjInput = el('input', {
+        class: 'prep-subj-input', type: 'text', maxlength: '4', placeholder: 'XX',
+        'aria-label': 'Your participant number', value: subjState.id || ''
+      });
+      subjInput.addEventListener('input', function () {
+        subjState.id = subjInput.value;
+        try { window.localStorage.setItem(SUBJ_KEY, subjState.id); } catch (e) {}
+        subjState.boxes.forEach(function (b) { b.refresh(subjInput); });
+      });
+    }
 
     copyBtn.addEventListener('click', function () {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -383,22 +435,28 @@
           el('span', { class: 'prep-live-dot' }),
           el('span', { text: titleText })
         ]),
-        copyBtn
+        el('div', { class: 'prep-matlab-actions' }, [
+          subjInput ? el('label', { class: 'prep-subj', title: 'Type your participant number and the file names in the code will use it' }, ['Your data: sub-', subjInput]) : null,
+          copyBtn
+        ])
       ]),
       pre
     ]);
 
-    return {
+    var box = {
       node: wrap,
       setLines: function (lines, flashTag) {
-        currentRaw = lines.map(function (l) { return typeof l === 'string' ? l : l.text; }).join('\n');
-        pre.innerHTML = lines.map(function (l) {
-          var txt = typeof l === 'string' ? l : l.text;
-          var flash = typeof l === 'object' && flashTag && l.tag === flashTag;
-          return '<span class="prep-code-line' + (flash ? ' is-flash' : '') + '">' + highlightMatlabLine(txt) + '</span>';
-        }).join('');
+        lastLines = lines;
+        lastFlash = flashTag;
+        renderLines(flashTag);
+      },
+      refresh: function (source) {
+        if (subjInput && subjInput !== source) subjInput.value = subjState.id;
+        renderLines(null);
       }
     };
+    subjState.boxes.push(box);
+    return box;
   }
 
   function makeSlider(labelHtml, colorVar, min, max, step, initVal, unit, onChange) {
@@ -442,124 +500,183 @@
      4. FIGURE 1: Linear Registration — 3D Brain & Editable 4x4 Matrix
      ------------------------------------------------------------------------ */
   function buildBrainMesh() {
-    // Stylized anatomical 3D cortical brain mesh in mm (centred at origin, ~140mm AP, ~110mm LR, ~100mm SI)
-    var faces = [];
-    var sulciLines = [];
+    // Anatomically shaped 3D brain in MNI-like millimetres (x: right, y: anterior, z: superior):
+    // two cerebral hemispheres with temporal lobes, a Sylvian fissure, a central sulcus and a
+    // folded surface, plus a cerebellum with folia and a brainstem.
+    // Faces share vertices. Each vertex carries signed "groove" fields; sulci are drawn as
+    // smooth lines where a field crosses zero, and 'sulc' (0..1) darkens the folds.
+    var verts = [];   // [x, y, z]
+    var sulcs = [];   // broad sulcal depth per vertex (0..1), for shading
+    var fields = [];  // per vertex: [value, weight] pairs, one per kind of groove line
+    var faces = [];   // { idx: [a, b, c, d], part, sulc, segs }
 
-    function addHemisphere(side) {
-      // side = -1 (Left) or +1 (Right)
-      var nLat = 12, nLon = 18;
-      var verts = [];
-      for (var i = 0; i <= nLat; i++) {
-        var phi = (i / nLat) * Math.PI; // 0 (top) to pi (bottom)
-        var sp = Math.sin(phi), cp = Math.cos(phi);
-        var row = [];
-        for (var j = 0; j <= nLon; j++) {
-          var th = (j / nLon) * Math.PI * 2;
-          var ct = Math.cos(th), st = Math.sin(th);
+    function smooth01(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
-          // Unit sphere coords: u (LR), v (AP), w (SI)
-          var u = sp * ct;
-          var v = sp * st;
-          var w = cp;
-
-          // Sculpt anatomical hemisphere:
-          // Flatten medial wall cleanly so longitudinal fissure is crisp
-          var medial = (side * u < 0);
-          var x = side * (31 + (medial ? 25 * Math.pow(Math.abs(u), 0.7) * Math.sign(u) * side : 28 * Math.abs(u)));
-          if (medial) x = side * Math.max(3.5, 31 + 27 * side * u);
-          else x = side * (31 + 28 * Math.abs(u));
-
-          // Anterior-posterior length with slight frontal taper and occipital fullness
-          var y = 68 * v;
-          if (v > 0) x *= (1 - 0.11 * v * v); // slight frontal narrowing
-
-          // Superior-inferior height + temporal lobe inferior bulge
-          var z = 47 * w + 7;
-          if (w < 0) {
-            var tempBulge = Math.exp(-Math.pow((v - 0.05) / 0.48, 2)) * Math.exp(-Math.pow((Math.abs(u) - 0.7) / 0.45, 2));
-            z -= 9 * tempBulge;
-            // Flatten orbital frontal & occipital base gently
-            if (v > 0.35) z += 9 * (v - 0.35) * (-w);
-          }
-
-          // Gentle organic cortical gyri ripple
-          var ripple = 1.6 * Math.sin(5 * v + 4 * w) * Math.cos(4 * u + 2 * v);
-          x += side * ripple * (medial ? 0.2 : 0.8);
-          y += ripple * 0.5;
-          z += ripple * 0.6;
-
-          row.push([x, y, z]);
-        }
-        verts.push(row);
+    // Folding pattern: sulci lie where a smooth random-looking field crosses zero.
+    // Zero-crossings of such a field form meandering, maze-like lines, much like real sulci.
+    var WAVES = [
+      [0.131, 0.042, 0.051, 0.3], [-0.062, 0.118, 0.067, 1.9], [0.047, -0.071, 0.122, 4.1],
+      [0.104, 0.093, -0.035, 2.6], [-0.028, 0.054, 0.139, 0.8], [0.091, -0.112, 0.016, 5.2],
+      [-0.117, -0.025, 0.083, 3.4], [0.019, 0.137, -0.058, 1.1], [0.073, 0.031, -0.126, 2.2]
+    ];
+    function foldField(x, y, z) {
+      var n = 0;
+      for (var k = 0; k < WAVES.length; k++) {
+        var wv = WAVES[k];
+        n += Math.sin(1.4 * (wv[0] * x + wv[1] * y + wv[2] * z) + wv[3] + 0.9 * Math.sin(0.07 * (x - y) + k));
       }
-
-      for (var ii = 0; ii < nLat; ii++) {
-        for (var jj = 0; jj < nLon; jj++) {
-          var p00 = verts[ii][jj];
-          var p10 = verts[ii + 1][jj];
-          var p11 = verts[ii + 1][jj + 1];
-          var p01 = verts[ii][jj + 1];
-          faces.push({ pts: [p00, p10, p11, p01], part: side > 0 ? 'rh' : 'lh' });
-        }
-      }
-
-      // Central sulcus landmark polyline on lateral surface
-      var cs = [];
-      for (var k = 0; k <= 10; k++) {
-        var t = k / 10;
-        var phiS = 0.24 + t * 1.15;
-        var thS = side > 0 ? (-0.28 + t * 0.42) : (Math.PI + 0.28 - t * 0.42);
-        var spS = Math.sin(phiS), cpS = Math.cos(phiS);
-        var uS = spS * Math.cos(thS), vS = spS * Math.sin(thS), wS = cpS;
-        var xs = side * (32 + 29 * Math.abs(uS));
-        var ys = 69 * vS;
-        var zs = 48 * wS + 7;
-        cs.push([xs, ys, zs]);
-      }
-      sulciLines.push(cs);
+      return n / Math.sqrt(WAVES.length / 2);   // roughly unit spread
     }
 
-    function addEllipsoid(cx, cy, cz, rx, ry, rz, part, nLat, nLon) {
-      var verts = [];
+    function addHemisphere(side) {
+      var nLat = 54, nLon = 84;
+      var cx = side * 34, cy = -17, cz = 15;
+      var start = verts.length;
+      for (var i = 0; i <= nLat; i++) {
+        var phi = (i / nLat) * Math.PI;              // 0 = top, pi = bottom
+        var sp = Math.sin(phi), w = Math.cos(phi);
+        for (var j = 0; j < nLon; j++) {
+          var th = (j / nLon) * Math.PI * 2;
+          var u = sp * Math.cos(th);                 // left/right on the unit sphere
+          var v = sp * Math.sin(th);                 // posterior/anterior
+          var su = side * u;                         // > 0 lateral, < 0 medial
+
+          // Base hemisphere: nearly flat medial wall, round lateral convexity
+          var x = su >= 0 ? cx + side * 36 * su : cx - side * 32 * Math.pow(-su, 0.28);
+          var y = cy + 87 * v;
+          var z = w >= 0 ? cz + 60 * w : cz + 44 * w;
+
+          // Frontal pole slightly narrower, occipital pole more pointed
+          if (v > 0.35) x = side * (2 + (Math.abs(x) - 2) * (1 - 0.18 * (v - 0.35)));
+          if (v < -0.55) {
+            var k = (-v - 0.55) / 0.45;
+            x = side * (2 + (Math.abs(x) - 2) * (1 - 0.28 * k));
+            z = cz + (z - cz) * (1 - 0.22 * k) - 4 * k;
+          }
+          // Flat orbital (front, underneath) surface
+          if (v > 0.2 && w < 0) z = Math.max(z, cz - 30 - 20 * (v - 0.2));
+
+          // Temporal lobe: bulges down below the Sylvian fissure
+          var tMask = Math.exp(-Math.pow((v - 0.02) / 0.38, 2)) * smooth01((0.15 - w) / 0.7) * smooth01((su + 0.2) / 0.8);
+          z -= 14 * tMask;
+          x += side * 2 * tMask;
+
+          // Sylvian (lateral) fissure: a deep groove sloping up towards the back
+          var sylLine = 0.05 - 0.45 * v;
+          var sylMask = smooth01((su - 0.25) / 0.3) * smooth01((0.42 - v) / 0.1) * smooth01((v + 0.4) / 0.1);
+          var syl = Math.exp(-Math.pow((w - sylLine) / 0.06, 2)) * sylMask;
+
+          // Central sulcus: from the top of the brain down and forward to the Sylvian fissure
+          var csLine = 0.1 - 0.36 * w + 0.09 * Math.max(su, -0.3) + 0.025 * Math.sin(12 * w) + 0.015 * Math.sin(9 * su);
+          var csMask = smooth01((w - sylLine - 0.05) / 0.08) * smooth01((su + 0.4) / 0.3);
+          var cs = Math.exp(-Math.pow((v - csLine) / 0.035, 2)) * csMask;
+
+          // General folding (fades out on the underside)
+          var n = foldField(x, y, z);
+          var foldMask = smooth01((w + 0.9) / 0.3) * (1 - 0.8 * syl) * (1 - 0.8 * cs);
+          var fold = Math.exp(-Math.pow(n / 0.6, 2)) * foldMask;
+          var sulc = clamp(Math.max(0.4 * fold, 0.6 * syl, 0.6 * cs), 0, 1);
+
+          // Push the grooves inwards, towards the hemisphere centre
+          var dx = x - cx, dy = y - cy, dz = z - cz;
+          var dn = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+          var depth = 1.2 * fold + 5 * syl + 3 * cs;
+          if (su < -0.2) depth *= 0.4;
+          x -= depth * dx / dn; y -= depth * dy / dn; z -= depth * dz / dn;
+
+          verts.push([x, y, z]);
+          sulcs.push(sulc);
+          fields.push([n, foldMask, w - sylLine, sylMask, v - csLine, csMask]);
+        }
+      }
+      var centre = [cx, cy, cz - 5];
+      for (var ii = 0; ii < nLat; ii++) {
+        for (var jj = 0; jj < nLon; jj++) {
+          addFace([start + ii * nLon + jj, start + (ii + 1) * nLon + jj,
+            start + (ii + 1) * nLon + (jj + 1) % nLon, start + ii * nLon + (jj + 1) % nLon],
+            side > 0 ? 'rh' : 'lh', centre);
+        }
+      }
+    }
+
+    function addEllipsoid(cx, cy, cz, rx, ry, rz, part, nLat, nLon, foliaFn) {
+      var start = verts.length;
       for (var i = 0; i <= nLat; i++) {
         var phi = (i / nLat) * Math.PI;
-        var row = [];
-        for (var j = 0; j <= nLon; j++) {
+        for (var j = 0; j < nLon; j++) {
           var th = (j / nLon) * Math.PI * 2;
-          row.push([
-            cx + rx * Math.sin(phi) * Math.cos(th),
-            cy + ry * Math.sin(phi) * Math.sin(th),
-            cz + rz * Math.cos(phi)
-          ]);
+          var px = cx + rx * Math.sin(phi) * Math.cos(th);
+          var py = cy + ry * Math.sin(phi) * Math.sin(th);
+          var pz = cz + rz * Math.cos(phi);
+          var f = foliaFn ? foliaFn(px, py, pz) : 1;
+          verts.push([px, py, pz]);
+          sulcs.push(foliaFn ? 0.35 * Math.exp(-f * f / 0.15) : 0);
+          fields.push(foliaFn ? [f, 1, 0, 0, 0, 0] : [1, 0, 0, 0, 0, 0]);
         }
-        verts.push(row);
       }
       for (var ii = 0; ii < nLat; ii++) {
         for (var jj = 0; jj < nLon; jj++) {
-          faces.push({ pts: [verts[ii][jj], verts[ii+1][jj], verts[ii+1][jj+1], verts[ii][jj+1]], part: part });
+          addFace([start + ii * nLon + jj, start + (ii + 1) * nLon + jj,
+            start + (ii + 1) * nLon + (jj + 1) % nLon, start + ii * nLon + (jj + 1) % nLon], part, [cx, cy, cz]);
         }
       }
+    }
+
+    // Groove lines inside one quad ("marching squares"): each segment joins two points on the
+    // quad's edges, stored as [vertexA, vertexB, t] so they can be placed after any transform.
+    var LINE_KINDS = 3;   // 0 = folds, 1 = Sylvian fissure, 2 = central sulcus
+    function faceSegments(idx) {
+      var segs = [];
+      for (var kind = 0; kind < LINE_KINDS; kind++) {
+        var vals = [], ok = true;
+        for (var c = 0; c < 4; c++) {
+          var fv = fields[idx[c]];
+          if (fv[2 * kind + 1] < 0.35) { ok = false; break; }
+          vals.push(fv[2 * kind]);
+        }
+        if (!ok) continue;
+        var pts = [];
+        for (var e = 0; e < 4; e++) {
+          var a = vals[e], b = vals[(e + 1) % 4];
+          if ((a < 0) !== (b < 0)) pts.push([idx[e], idx[(e + 1) % 4], a / (a - b)]);
+        }
+        if (pts.length >= 2) segs.push({ kind: kind, a: pts[0], b: pts[1] });
+        if (pts.length === 4) segs.push({ kind: kind, a: pts[2], b: pts[3] });
+      }
+      return segs;
+    }
+
+    // Store faces with outward winding so back faces can be skipped when drawing
+    function addFace(idx, part, centre) {
+      var p0 = verts[idx[0]], p1 = verts[idx[1]], p2 = verts[idx[2]], p3 = verts[idx[3]];
+      var e1 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+      var e2 = [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]];
+      var nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      var m = [(p0[0] + p2[0]) / 2 - centre[0], (p0[1] + p2[1]) / 2 - centre[1], (p0[2] + p2[2]) / 2 - centre[2]];
+      if (nrm[0] * m[0] + nrm[1] * m[1] + nrm[2] * m[2] < 0) idx = [idx[0], idx[3], idx[2], idx[1]];
+      var s = (sulcs[idx[0]] + sulcs[idx[1]] + sulcs[idx[2]] + sulcs[idx[3]]) / 4;
+      faces.push({ idx: idx, part: part, sulc: s, segs: faceSegments(idx) });
     }
 
     addHemisphere(-1);
     addHemisphere(1);
-    // Cerebellum (two lobes posterior-inferior)
-    addEllipsoid(-20, -45, -28, 22, 21, 16, 'cb', 7, 10);
-    addEllipsoid(20, -45, -28, 22, 21, 16, 'cb', 7, 10);
-    // Brainstem
-    addEllipsoid(0, -16, -44, 12, 13, 22, 'stem', 6, 8);
+    // Cerebellum (two lobes tucked under the occipital lobes) with horizontal folia
+    var folia = function (x, y, z) { return Math.sin(0.62 * (z - 0.3 * y)); };
+    addEllipsoid(-22, -56, -34, 24, 22, 16, 'cb', 20, 34, folia);
+    addEllipsoid(22, -56, -34, 24, 22, 16, 'cb', 20, 34, folia);
+    // Brainstem (pons and medulla)
+    addEllipsoid(0, -26, -38, 13, 14, 26, 'stem', 12, 20, null);
 
-    // Reference outline silhouette rings (axial + sagittal + coronal) for ghost reference
+    // Reference outline rings (axial, sagittal, coronal) around the unmoved brain
     var ghostRings = [[], [], []];
-    for (var g = 0; g <= 36; g++) {
-      var a = (g / 36) * Math.PI * 2;
-      ghostRings[0].push([59 * Math.cos(a), 68 * Math.sin(a), 5]);      // Axial
-      ghostRings[1].push([0, 68 * Math.cos(a), 47 * Math.sin(a) + 7]);  // Sagittal
-      ghostRings[2].push([59 * Math.cos(a), 0, 47 * Math.sin(a) + 7]);  // Coronal
+    for (var g = 0; g <= 48; g++) {
+      var a = (g / 48) * Math.PI * 2;
+      ghostRings[0].push([71 * Math.cos(a), -17 + 88 * Math.sin(a), 15]);
+      ghostRings[1].push([0, -17 + 88 * Math.cos(a), 12 + 56 * Math.sin(a)]);
+      ghostRings[2].push([71 * Math.cos(a), -17, 12 + 56 * Math.sin(a)]);
     }
 
-    return { faces: faces, sulciLines: sulciLines, ghostRings: ghostRings };
+    return { verts: verts, faces: faces, sulciLines: [], ghostRings: ghostRings };
   }
 
   function mountRigid3D(root) {
@@ -572,7 +689,7 @@
     var affineMode = false;
     var showGhost = true;
     // Fixed viewer camera angles (brain itself rotates via M!)
-    var viewYaw = -0.58;
+    var viewYaw = 0.58 - Math.PI;   // camera to the right, in front and above
     var viewPitch = 0.34;
     var lastChanged = null;
 
@@ -593,7 +710,7 @@
     ]);
 
     // Left: 3D Brain Canvas + Camera Presets
-    var canvas = el('canvas', { width: '620', height: '540', style: 'width:100%;height:270px;display:block;' });
+    var canvas = el('canvas', { width: '620', height: '540', style: 'width:100%;height:auto;max-height:420px;object-fit:contain;display:block;' });
     var canvasWrap = el('div', { class: 'prep-canvas-wrap is-grabbable' }, [
       canvas,
       el('div', { class: 'prep-canvas-hint', text: 'Drag brain to rotate \u00B7 Shift+drag to translate' })
@@ -613,10 +730,10 @@
       el('div', { class: 'prep-panel-title' }, [
         el('span', { text: '3D Brain (MNI RAS coordinates, mm)' }),
         el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;' }, [
-          viewBtn('3/4', -0.58, 0.34),
-          viewBtn('Axial', 0, 1.48),
+          viewBtn('3/4', 0.58 - Math.PI, 0.34),
+          viewBtn('Axial', 0, 1.52),
           viewBtn('Sagittal', -Math.PI / 2, 0.04),
-          viewBtn('Coronal', 0, 0.04)
+          viewBtn('Coronal', Math.PI, 0.04)
         ])
       ]),
       canvasWrap,
@@ -736,7 +853,7 @@
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB / SPM — Building M with spm_matrix');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Building M with spm_matrix', { subject: true });
 
     function setAffineMode(on, keepParams) {
       affineMode = on;
@@ -835,20 +952,28 @@
         fmt(pOut[0], 1) + ', ' + fmt(pOut[1], 1) + ', ' + fmt(pOut[2], 1) + ', 1]\'</span>';
 
       var lines;
+      var pRigid = fmt(params[0],1) + ' ' + fmt(params[1],1) + ' ' + fmt(params[2],1) + '  ' +
+        fmt(params[3],4) + ' ' + fmt(params[4],4) + ' ' + fmt(params[5],4);
+      var degNote = '% rotations: ' + fmt(params[3] * RAD2DEG, 0) + ', ' + fmt(params[4] * RAD2DEG, 0) + ', ' + fmt(params[5] * RAD2DEG, 0) + ' degrees';
       if (affineMode) {
         lines = [
-          { text: 'P = [' + fmt(params[0],1) + ' ' + fmt(params[1],1) + ' ' + fmt(params[2],1) + '  ' + fmt(params[3],3) + ' ' + fmt(params[4],3) + ' ' + fmt(params[5],3) + ' ...', tag: 'trans' },
-          { text: '     ' + fmt(params[6],2) + ' ' + fmt(params[7],2) + ' ' + fmt(params[8],2) + '  ' + fmt(params[9],2) + ' ' + fmt(params[10],2) + ' ' + fmt(params[11],2) + '];  % 12 affine params (mm & rad)', tag: 'aff' },
-          { text: 'M = spm_matrix(P);           % 4x4 homogeneous transform (det = ' + fmt(d,2) + ')', tag: 'matrix' },
-          { text: 'p_new = M * [36; -12; 46; 1] % -> [' + fmt(pOut[0],1) + '; ' + fmt(pOut[1],1) + '; ' + fmt(pOut[2],1) + '; 1]', tag: 'rot' }
+          { text: '% 12 affine parameters: translations (mm), rotations (radians), zooms, shears', tag: 'init' },
+          { text: 'P = [' + pRigid + ' ...   ' + degNote, tag: 'trans' },
+          { text: '     ' + fmt(params[6],2) + ' ' + fmt(params[7],2) + ' ' + fmt(params[8],2) + '  ' + fmt(params[9],2) + ' ' + fmt(params[10],2) + ' ' + fmt(params[11],2) + '];', tag: 'aff' },
+          { text: 'M = spm_matrix(P)              % 4x4 affine matrix', tag: 'matrix' },
+          { text: 'det(M)                         % volume change = ' + fmt(d,2) + ' (1 = no change)', tag: 'matrix' },
+          { text: 'p_new = M * [36; -12; 46; 1]   % -> [' + fmt(pOut[0],1) + '; ' + fmt(pOut[1],1) + '; ' + fmt(pOut[2],1) + '; 1]', tag: 'rot' }
         ];
       } else {
         lines = [
-          { text: 'P = [' + fmt(params[0],1) + ' ' + fmt(params[1],1) + ' ' + fmt(params[2],1) + '  ' + fmt(params[3],3) + ' ' + fmt(params[4],3) + ' ' + fmt(params[5],3) + '];  % [tx ty tz rx ry rz] (mm & rad)', tag: 'rot' },
-          { text: 'M = spm_matrix(P);           % 4x4 rigid-body transform (det = 1.00)', tag: 'matrix' },
-          { text: 'p_new = M * [36; -12; 46; 1] % -> [' + fmt(pOut[0],1) + '; ' + fmt(pOut[1],1) + '; ' + fmt(pOut[2],1) + '; 1]', tag: 'trans' }
+          { text: '% 6 rigid-body parameters: [x y z translations (mm), pitch roll yaw (radians)]', tag: 'init' },
+          { text: 'P = [' + pRigid + '];   ' + degNote, tag: 'rot' },
+          { text: 'M = spm_matrix(P)              % 4x4 rigid-body matrix, det(M) = 1', tag: 'matrix' },
+          { text: 'p_new = M * [36; -12; 46; 1]   % -> [' + fmt(pOut[0],1) + '; ' + fmt(pOut[1],1) + '; ' + fmt(pOut[2],1) + '; 1]', tag: 'trans' }
         ];
       }
+      lines.push({ text: '% Realign saves exactly these 6 numbers for every volume. For volume 100 of run 1:', tag: 'rp' });
+      lines.push({ text: "% rp = load('func/rp_sub-XX_ses-mri_task-facerecognition_run-01_bold.txt'); M100 = spm_matrix(rp(100,:))", tag: 'rp' });
       matlab.setLines(lines, lastChanged);
     }
 
@@ -868,7 +993,7 @@
       var cy = Math.cos(viewYaw), sy = Math.sin(viewYaw);
       var cp = Math.cos(viewPitch), sp = Math.sin(viewPitch);
       var cx0 = W * 0.5, cy0 = H * 0.52;
-      var sc = 2.18;
+      var sc = 2.35;
 
       function project(pt) {
         // World coords: x (Right), y (Anterior), z (Superior)
@@ -877,15 +1002,16 @@
         var y1 = pt[0] * sy + pt[1] * cy;
         var z1 = pt[2];
         var screenY = y1 * sp + z1 * cp;
-        var depth = y1 * cp - z1 * sp;
+        // depth > 0 = towards the viewer (a right-handed camera: right x up = towards)
+        var depth = z1 * sp - y1 * cp;
         var persp = 560 / (560 - depth);
         return { x: cx0 + x1 * sc * persp, y: cy0 - screenY * sc * persp, z: depth };
       }
 
       // Draw reference axes
       var axes = [
-        { p: [96, 0, 0], lbl: 'X (R)', col: cTeal },
-        { p: [0, 102, 0], lbl: 'Y (A)', col: cVerm },
+        { p: [100, 0, 0], lbl: 'X (R)', col: cTeal },
+        { p: [0, 112, 0], lbl: 'Y (A)', col: cVerm },
         { p: [0, 0, 82], lbl: 'Z (S)', col: cCobalt }
       ];
       var o = project([0, 0, 0]);
@@ -923,51 +1049,80 @@
         ctx.globalAlpha = 1;
       }
 
-      // Transform & shade every face of the 3D brain using M
-      var light = [0.35, 0.55, 0.76];
+      // Transform every vertex once by M, then project it
+      var nv = mesh.verts.length;
+      var TV = new Array(nv), PV = new Array(nv);
+      for (var vi = 0; vi < nv; vi++) {
+        var vv = mesh.verts[vi];
+        TV[vi] = mat4Vec(M, [vv[0], vv[1], vv[2], 1]);
+        PV[vi] = project(TV[vi]);
+      }
+      // Light comes from the viewer's upper left, so the brain stays lit however it is turned
+      var light = [-0.32, 0.55, 0.77];
       var lNorm = Math.sqrt(light[0]*light[0] + light[1]*light[1] + light[2]*light[2]);
       light = [light[0]/lNorm, light[1]/lNorm, light[2]/lNorm];
+      var flip = det3(M) < 0 ? -1 : 1;   // a mirror-image matrix turns faces inside out
 
       var drawList = [];
       for (var fi = 0; fi < mesh.faces.length; fi++) {
         var f = mesh.faces[fi];
-        var tPts = [];
-        for (var pi = 0; pi < 4; pi++) {
-          var v = f.pts[pi];
-          tPts.push(mat4Vec(M, [v[0], v[1], v[2], 1]));
-        }
-        // Surface normal in world space
-        var e1 = [tPts[1][0]-tPts[0][0], tPts[1][1]-tPts[0][1], tPts[1][2]-tPts[0][2]];
-        var e2 = [tPts[3][0]-tPts[0][0], tPts[3][1]-tPts[0][1], tPts[3][2]-tPts[0][2]];
-        var n = [e1[1]*e2[2] - e1[2]*e2[1], e1[2]*e2[0] - e1[0]*e2[2], e1[0]*e2[1] - e1[1]*e2[0]];
-        var nn = Math.sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]) || 1;
-        n = [n[0]/nn, n[1]/nn, n[2]/nn];
-
-        var p2d = [project(tPts[0]), project(tPts[1]), project(tPts[2]), project(tPts[3])];
-        var avgZ = (p2d[0].z + p2d[1].z + p2d[2].z + p2d[3].z) * 0.25;
-        var diff = Math.abs(n[0]*light[0] + n[1]*light[1] + n[2]*light[2]);
-        drawList.push({ p2d: p2d, z: avgZ, shade: 0.34 + 0.66 * diff, part: f.part });
+        var a0 = TV[f.idx[0]], a1 = TV[f.idx[1]], a2 = TV[f.idx[2]], a3 = TV[f.idx[3]];
+        // Outward normal in world space (cross product of the two diagonals)
+        var e1x = a2[0]-a0[0], e1y = a2[1]-a0[1], e1z = a2[2]-a0[2];
+        var e2x = a3[0]-a1[0], e2y = a3[1]-a1[1], e2z = a3[2]-a1[2];
+        var nx = (e1y*e2z - e1z*e2y) * flip, ny = (e1z*e2x - e1x*e2z) * flip, nz = (e1x*e2y - e1y*e2x) * flip;
+        var nn = Math.sqrt(nx*nx + ny*ny + nz*nz) || 1;
+        nx /= nn; ny /= nn; nz /= nn;
+        // Same rotation as project(): right, up, towards the viewer
+        var vx1 = nx * cy - ny * sy;
+        var vy1 = nx * sy + ny * cy;
+        var vUp = vy1 * sp + nz * cp;
+        var vToward = nz * sp - vy1 * cp;
+        if (vToward < -0.05) continue;    // facing away from the viewer
+        var q0 = PV[f.idx[0]], q1 = PV[f.idx[1]], q2 = PV[f.idx[2]], q3 = PV[f.idx[3]];
+        var diff = Math.max(0, vx1 * light[0] + vUp * light[1] + vToward * light[2]);
+        drawList.push({ q: [q0, q1, q2, q3], z: (q0.z + q1.z + q2.z + q3.z) * 0.25, shade: diff, part: f.part, sulc: f.sulc, segs: f.segs });
       }
 
       drawList.sort(function (a, b) { return a.z - b.z; });
 
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 0.6;
       for (var di = 0; di < drawList.length; di++) {
         var item = drawList[di];
-        var baseL = item.part === 'cb' ? (isDark ? 36 : 56) : item.part === 'stem' ? (isDark ? 32 : 52) : (isDark ? 46 : 68);
-        var sat = item.part === 'cb' ? 18 : item.part === 'stem' ? 12 : 16;
-        var hue = item.part === 'cb' ? 202 : 28;
-        var lum = Math.round(clamp(baseL * (0.52 + 0.68 * item.shade), 16, 88));
+        var hue, sat, baseL;
+        if (item.part === 'cb') { hue = 12; sat = isDark ? 24 : 30; baseL = isDark ? 56 : 70; }
+        else if (item.part === 'stem') { hue = 24; sat = isDark ? 18 : 24; baseL = isDark ? 52 : 66; }
+        else { hue = 16; sat = isDark ? 26 : 34; baseL = isDark ? 62 : 78; }
+        // Gyral crowns are pale, sulci darker; Lambert shading from the light
+        var lum = baseL * (0.42 + 0.58 * item.shade) * (1 - 0.3 * item.sulc);
+        var col = 'hsl(' + hue + ',' + sat + '%,' + clamp(lum, 8, 92).toFixed(1) + '%)';
         ctx.beginPath();
-        ctx.moveTo(item.p2d[0].x, item.p2d[0].y);
-        ctx.lineTo(item.p2d[1].x, item.p2d[1].y);
-        ctx.lineTo(item.p2d[2].x, item.p2d[2].y);
-        ctx.lineTo(item.p2d[3].x, item.p2d[3].y);
+        ctx.moveTo(item.q[0].x, item.q[0].y);
+        ctx.lineTo(item.q[1].x, item.q[1].y);
+        ctx.lineTo(item.q[2].x, item.q[2].y);
+        ctx.lineTo(item.q[3].x, item.q[3].y);
         ctx.closePath();
-        ctx.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + lum + '%)';
+        ctx.fillStyle = col;
         ctx.fill();
-        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(30,36,41,0.08)';
-        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = col;   // same colour: hides hairline seams between faces
         ctx.stroke();
+        // Sulci: smooth dark lines across this face (drawn now, so nearer faces still cover them)
+        if (item.segs.length) {
+          for (var sg = 0; sg < item.segs.length; sg++) {
+            var seg = item.segs[sg];
+            var A0 = PV[seg.a[0]], A1 = PV[seg.a[1]], B0 = PV[seg.b[0]], B1 = PV[seg.b[1]];
+            var ta = seg.a[2], tb = seg.b[2];
+            ctx.beginPath();
+            ctx.moveTo(A0.x + (A1.x - A0.x) * ta, A0.y + (A1.y - A0.y) * ta);
+            ctx.lineTo(B0.x + (B1.x - B0.x) * tb, B0.y + (B1.y - B0.y) * tb);
+            ctx.lineWidth = seg.kind === 0 ? (item.part === 'cb' ? 1.2 : 2.1) : 3.4;
+            ctx.strokeStyle = 'hsla(' + hue + ',' + (sat + 8) + '%,' + clamp(lum * 0.5, 6, 60).toFixed(1) + '%,0.9)';
+            ctx.stroke();
+          }
+          ctx.lineWidth = 0.6;
+        }
       }
 
       // Draw central sulci landmark curves
@@ -1052,7 +1207,7 @@
       }
       var msd = s / (N * N);
       // Add realistic sulcal/skull-fold barrier around +-22mm and false local valley around +-34mm
-      // (mirroring Slide 16-17's multi-valley objective function)
+      // (exaggerated on purpose so that a false side valley is clearly visible)
       var absM = Math.abs(mm);
       var barrier = 2600 * Math.exp(-Math.pow((absM - 22) / 5.2, 2));
       var falseValley = -2100 * Math.exp(-Math.pow((absM - 34) / 5.6, 2));
@@ -1122,6 +1277,9 @@
       svgLoss,
       el('div', { style: 'font-size:11px;color:var(--p-ink-muted);margin-top:6px;font-family:var(--p-font-mono);' }, [
         'Why not grid search? 1D: 100 · 2D: 10,000 · 6D: 10\u00B9\u00B2 evaluations!'
+      ]),
+      el('div', { style: 'font-size:11px;color:var(--p-ink-muted);margin-top:3px;' }, [
+        'The bumps near ±22 mm and the side valleys near ±34 mm are exaggerated so that local minima are easy to see; real MSD curves are usually smoother.'
       ])
     ]);
 
@@ -1132,7 +1290,7 @@
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — Computing Mean-Squared Difference');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Mean-squared difference on your own scan', { subject: true });
 
     function stopAnim() {
       if (animTimer) { clearInterval(animTimer); animTimer = null; }
@@ -1299,9 +1457,22 @@
       }));
 
       matlab.setLines([
-        { text: 'shift_mm = ' + fmt(currentShift, 1) + ';                        % Current translation estimate', tag: 'shift' },
-        { text: 'msd      = mean((ref(:) - mov(:)).^2)   % Mean-squared difference = ' + fmt(loss, 1), tag: 'opt' },
-        { text: '% SPM Realign minimises MSD via Gauss-Newton local optimisation', tag: 'opt' }
+        { text: '% Run from your sub-XX folder after Realign (uses the mean functional image)', tag: 'init' },
+        { text: "V   = spm_vol('func/meansub-XX_ses-mri_task-facerecognition_run-01_bold.nii');", tag: 'init' },
+        { text: 'k   = round(V.dim(3)/2);                   % a slice near the middle of the brain', tag: 'init' },
+        { text: 'vx  = sqrt(sum(V.mat(1:3,1:3).^2));        % voxel size in mm', tag: 'init' },
+        { text: 'ref = spm_slice_vol(V, spm_matrix([0 0 k]), V.dim(1:2), 1);            % reference slice', tag: 'init' },
+        { text: 'shift_mm = ' + fmt(currentShift, 0) + ';                              % shift from the slider', tag: 'shift' },
+        { text: 'mov = spm_slice_vol(V, spm_matrix([shift_mm/vx(1) 0 k]), V.dim(1:2), 1); % shifted copy', tag: 'shift' },
+        { text: 'msd = mean((ref(:) - mov(:)).^2)           % mean-squared difference', tag: 'opt' },
+        { text: '% Now the whole curve: MSD for every shift from -45 to +45 mm', tag: 'curve' },
+        { text: 'shifts = -45:45;  msds = zeros(size(shifts));', tag: 'curve' },
+        { text: 'for i = 1:numel(shifts)', tag: 'curve' },
+        { text: '    mov     = spm_slice_vol(V, spm_matrix([shifts(i)/vx(1) 0 k]), V.dim(1:2), 1);', tag: 'curve' },
+        { text: '    msds(i) = mean((ref(:) - mov(:)).^2);', tag: 'curve' },
+        { text: 'end', tag: 'curve' },
+        { text: "figure; plot(shifts, msds); xlabel('Shift (mm)'); ylabel('MSD')", tag: 'curve' },
+        { text: '% Realign does not try every shift: it walks downhill (Gauss-Newton) from 0', tag: 'opt' }
       ], flashTag);
     }
 
@@ -1407,7 +1578,7 @@
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — Joint histogram & Mutual Information');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Joint histogram & mutual information on your own scans', { subject: true });
 
     btnAlign.addEventListener('click', function () {
       shiftMm = 0; rotDeg = 0; sShift.setVal(0); sRot.setVal(0); render('align');
@@ -1538,9 +1709,22 @@
       }
 
       matlab.setLines([
-        { text: 'H  = histcounts2(T1(:), T2(:), 24);  % 2D joint intensity histogram', tag: 'shift' },
-        { text: 'P  = H / sum(H(:));                  % Joint probabilities', tag: 'rot' },
-        { text: 'MI = H_T1 + H_T2 - H_joint           % = ' + fmt(mi, 3) + ' bits (maximise!)', tag: 'align' }
+        { text: '% Run from your sub-XX folder after Coregister (Estimate)', tag: 'init' },
+        { text: "VF  = spm_vol('func/meansub-XX_ses-mri_task-facerecognition_run-01_bold.nii'); % fixed: mean EPI", tag: 'init' },
+        { text: "VM  = spm_vol('anat/sub-XX-T1w.nii');                                          % moved: T1", tag: 'init' },
+        { text: 'A   = spm_matrix([0 0 round(VF.dim(3)/2)]);    % a middle slice of the EPI', tag: 'init' },
+        { text: 'Mis = spm_matrix([' + fmt(shiftMm, 0) + ' 0 0  0 0 ' + fmt(rotDeg, 0) + '*pi/180]);  % misalignment: ' + fmt(shiftMm, 0) + ' mm shift, ' + fmt(rotDeg, 0) + ' deg rotation', tag: shiftMm !== 0 || rotDeg !== 0 ? flashTag : 'align' },
+        { text: 'epi = spm_slice_vol(VF, A, VF.dim(1:2), 1);', tag: 'init' },
+        { text: 't1  = spm_slice_vol(VM, VM.mat \\ Mis * VF.mat * A, VF.dim(1:2), 1);  % T1 resampled onto the EPI slice', tag: 'init' },
+        { text: 'in  = epi > 0 & t1 > 0;                          % voxels inside both images', tag: 'init' },
+        { text: 'H   = histcounts2(t1(in), epi(in), 24);          % 2D joint intensity histogram', tag: 'shift' },
+        { text: 'P   = H / sum(H(:));                             % joint probabilities', tag: 'rot' },
+        { text: 'pA  = sum(P, 2);  pB = sum(P, 1);                % separate (marginal) probabilities', tag: 'rot' },
+        { text: 'H_T1  = -sum(pA(pA>0) .* log2(pA(pA>0)));        % entropy of T1 intensities', tag: 'rot' },
+        { text: 'H_EPI = -sum(pB(pB>0) .* log2(pB(pB>0)));        % entropy of EPI intensities', tag: 'rot' },
+        { text: 'H_J   = -sum(P(P>0) .* log2(P(P>0)));            % joint entropy', tag: 'rot' },
+        { text: 'MI    = H_T1 + H_EPI - H_J                       % mutual information (bits): biggest when aligned', tag: 'align' },
+        { text: '% SPM searches for the 6 parameters that maximise (normalised) MI:  x = spm_coreg(VF, VM)', tag: 'align' }
       ], flashTag);
     }
 
@@ -1630,7 +1814,8 @@
       svgProf,
       el('div', { class: 'prep-legend' }, [
         el('span', { class: 'prep-legend-item' }, [el('span', { class: 'prep-legend-line', style: 'background:var(--p-c-teal)' }), 'ICBM Template']),
-        el('span', { class: 'prep-legend-item' }, [el('span', { class: 'prep-legend-line', style: 'background:var(--p-c-cobalt)' }), 'Warped Subject'])
+        el('span', { class: 'prep-legend-item' }, [el('span', { class: 'prep-legend-line', style: 'background:var(--p-c-cobalt)' }), 'Warped Subject']),
+        el('span', { class: 'prep-legend-item' }, [el('span', { class: 'prep-legend-line', style: 'background:var(--p-rule-strong)' }), 'Subject before warping'])
       ])
     ]);
 
@@ -1744,10 +1929,17 @@
       errPill.textContent = 'MSE = ' + fmt(mse, 4) + ' · Bend = ' + fmt(bendE, 2);
 
       matlab.setLines([
-        { text: 'x  = linspace(0, 1, 100);', tag: 'init' },
+        { text: '% A 1D "brain": two cortical peaks with a ventricle dip in between (as in the plot)', tag: 'init' },
+        { text: 'template  = @(x) max(0, 0.45*exp(-((x-0.5)/0.34).^4) + 0.85*exp(-((x-0.24)/0.11).^2) ...', tag: 'init' },
+        { text: '                      + 0.90*exp(-((x-0.74)/0.12).^2) - 0.35*exp(-((x-0.50)/0.055).^2));', tag: 'init' },
+        { text: 'x         = linspace(0, 1, 101);                                   % template positions', tag: 'init' },
+        { text: 'y_subject = template(x - 0.085*sin(pi*x) + 0.048*sin(2*pi*x));      % the subject\'s brain', tag: 'init' },
+        { text: '% Displacement u(x): a weighted sum of 3 smooth sine waves (the sliders)', tag: 'w1' },
         { text: 'u  = ' + fmt(w1,3) + '*sin(pi*x) + (' + fmt(w2,3) + ')*sin(2*pi*x) + (' + fmt(w3,3) + ')*sin(3*pi*x);', tag: flashTag || 'w1' },
-        { text: 'y_warped = interp1(x, y_subject, x + u, \'linear\', 0);  % Resample', tag: 'w2' },
-        { text: '% min(dx\'/dx) = ' + fmt(minJac,2) + (minJac <= 0 ? '  <-- WARNING: space folded!' : '  (invertible diffeomorphism)'), tag: 'w3' }
+        { text: 'y_warped = interp1(x, y_subject, x + u, \'linear\', 0);   % look up the subject at x + u', tag: 'w2' },
+        { text: 'slope    = gradient(x + u, x);                          % dx\'/dx', tag: 'w3' },
+        { text: 'min(slope)                                              % ' + fmt(minJac,2) + (minJac <= 0 ? '  <-- 0 or less: space has folded!' : '  (above 0: no folding)'), tag: 'w3' },
+        { text: "figure; plot(x, template(x), '--', x, y_warped); legend('template', 'warped subject')", tag: 'w2' }
       ], flashTag);
     }
 
@@ -1845,7 +2037,7 @@
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — 2D deformation field & interp2');
+    var matlab = createMatlabBox('Live MATLAB / SPM — 2D deformation field & interp2', { subject: true });
 
     // Direct drag on 2D mesh canvas
     var drag2d = false, dx0 = 0, dy0 = 0, basePx = 0, basePy = 0;
@@ -2042,11 +2234,26 @@
         gridLegendText.textContent = 'Deformed grid';
       }
 
+      var wS = fmt(widthWarp, 2), vS = '(' + fmt(ventWarp, 2) + ')';
       matlab.setLines([
-        { text: '[X, Y] = meshgrid(linspace(-1, 1, 64));', tag: 'init' },
-        { text: 'ux = ' + fmt(widthWarp,2) + '*sin(pi*X).*cos(pi*Y/2) + (' + fmt(ventWarp,2) + ')*2.4*X.*exp(-(X.^2+Y.^2)/0.14);', tag: 'width' },
-        { text: 'uy = ' + fmt(-0.35*widthWarp,2) + '*sin(pi*Y).*cos(pi*X/2) + (' + fmt(ventWarp,2) + ')*2.4*Y.*exp(-(X.^2+Y.^2)/0.14);', tag: 'vent' },
-        { text: 'img_warped = interp2(X, Y, img, X - ux, Y - uy);  % min det(J) = ' + fmt(minJ, 2), tag: 'local' }
+        { text: '% An axial slice of a T1 scan in MNI space (or use your own anat/wmsub-XX-T1w.nii)', tag: 'init' },
+        { text: "V   = spm_vol(fullfile(spm('Dir'), 'canonical', 'single_subj_T1.nii'));", tag: 'init' },
+        { text: '[X, Y] = meshgrid(linspace(-1, 1, 128));                 % grid coordinates, as in the figure', tag: 'init' },
+        { text: 'ijk = V.mat \\ [100*X(:)\'; 110*Y(:)\' - 18; 10*ones(1, numel(X)); ones(1, numel(X))];  % z = 10 mm', tag: 'init' },
+        { text: 'img = reshape(spm_sample_vol(V, ijk(1,:), ijk(2,:), ijk(3,:), 1), size(X));', tag: 'init' },
+        { text: '% Two displacement images: ux (left/right shift) and uy (up/down shift) at every point', tag: 'width' },
+        { text: 'G   = exp(-((X - ' + fmt(bumpCx, 2) + ').^2 + (Y - ' + fmt(bumpCy, 2) + ').^2)/0.095);   % local tug (drag in the figure)', tag: 'local' },
+        { text: 'ux  = ' + wS + '*sin(pi*X).*cos(pi*Y/2) + ' + vS + '*2.4*X.*exp(-(X.^2+Y.^2)/0.14) + (' + fmt(localPushX, 2) + ')*G;', tag: 'width' },
+        { text: 'uy  = ' + fmt(-0.35 * widthWarp, 3) + '*sin(pi*Y).*cos(pi*X/2) + ' + vS + '*2.4*Y.*exp(-(X.^2+Y.^2)/0.14) + (' + fmt(localPushY, 2) + ')*G;', tag: 'vent' },
+        { text: "img_warped = interp2(X, Y, img, X - ux, Y - uy, 'linear', 0);  % move the image content by (ux, uy)", tag: 'local' },
+        { text: '% Jacobian determinant: how much each small square of the grid grows or shrinks', tag: 'jac' },
+        { text: 'h = X(1,2) - X(1,1);', tag: 'jac' },
+        { text: '[J11, J12] = gradient(X + ux, h);   [J21, J22] = gradient(Y + uy, h);', tag: 'jac' },
+        { text: 'detJ = J11.*J22 - J12.*J21;', tag: 'jac' },
+        { text: 'min(detJ(:))      % figure shows ' + fmt(minJ, 2) + (minJ <= 0 ? ' <-- 0 or less: the grid has folded!' : ' (above 0: no folding)'), tag: 'jac' },
+        { text: "figure; subplot(1,3,1); imagesc(ux); axis xy image; title('ux')", tag: 'plot' },
+        { text: "subplot(1,3,2); imagesc(uy); axis xy image; title('uy')", tag: 'plot' },
+        { text: "subplot(1,3,3); imagesc(img_warped); axis xy image; colormap gray; title('warped')", tag: 'plot' }
       ], flashTag);
     }
 
@@ -2072,7 +2279,7 @@
     var noise = new Float32Array(N * N);
     for (var i = 0; i < N * N; i++) noise[i] = randn() * 9.5;
 
-    var biasStrength = 0.42; // 0..0.60 multiplicative shading
+    var biasStrength = 0.54; // 0..0.60 multiplicative shading
     var correction = 0.0;    // 0..1.0 amount of bias field removed
 
     var btnBefore = el('button', { class: 'prep-btn prep-btn-sm is-active', type: 'button', text: 'Before correction' });
@@ -2090,7 +2297,7 @@
       el('div', { class: 'prep-header-actions' }, [btnBefore, btnAfter])
     ]);
 
-    var sBias = makeSlider('<span class="prep-dot" style="background:var(--p-c-rose)"></span>Coil bias field strength', 'var(--p-c-rose)', 0, 60, 2, 42, '%', function (v) { biasStrength = v / 100; render('bias'); });
+    var sBias = makeSlider('<span class="prep-dot" style="background:var(--p-c-rose)"></span>Coil bias field strength', 'var(--p-c-rose)', 0, 60, 2, 54, '%', function (v) { biasStrength = v / 100; render('bias'); });
     var sCorr = makeSlider('<span class="prep-dot" style="background:var(--p-c-olive)"></span>Bias correction applied', 'var(--p-c-olive)', 0, 100, 2, 0, '%', function (v) { correction = v / 100; render('corr'); });
 
     btnBefore.addEventListener('click', function () { correction = 0; sCorr.setVal(0); render('corr'); });
@@ -2124,11 +2331,11 @@
     var callout = el('div', { class: 'prep-callout' }, [
       el('span', { class: 'prep-callout-label', text: 'Try this' }),
       el('p', {
-        html: 'At <code>0%</code> correction, dark White Matter in the bottom of the scan has the same brightness as bright Grey Matter at the top, so the red and teal Gaussians overlap heavily. Click <strong>After bias correction</strong> to watch SPM separate the tissues cleanly.'
+        html: 'At <code>0%</code> correction, dark White Matter in the bottom of the scan has the same brightness as bright Grey Matter at the top, so the red and teal Gaussians overlap (see the overlap %). Click <strong>After bias correction</strong> to watch SPM separate the tissues cleanly.'
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — Multiplicative bias correction & GMM');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Bias correction on your own T1', { subject: true });
 
     function biasVal(x, y) {
       // Smooth low-frequency multiplicative field centred at 1.0
@@ -2188,10 +2395,16 @@
       }
 
       // Compute GM vs WM Bayes overlap proxy (Fisher / overlap)
-      var gmWmSep = Math.abs(mu[3] - mu[2]) / Math.sqrt(0.5 * (sd[2]*sd[2] + sd[3]*sd[3]));
-      var overlapPct = clamp(Math.round(58 * Math.exp(-0.55 * gmWmSep)), 1, 45);
-      sepPill.className = 'prep-pill ' + (overlapPct <= 8 ? 'prep-pill-ok' : 'prep-pill-warn');
-      sepPill.textContent = 'GM/WM overlap ~' + overlapPct + '%';
+      // Overlap of the GM and WM bell curves: the area that lies under both of them
+      var ovl = 0;
+      for (var iv0 = 0; iv0 <= 320; iv0 += 0.5) {
+        var fG = Math.exp(-0.5 * Math.pow((iv0 - mu[2]) / sd[2], 2)) / (sd[2] * Math.sqrt(2 * Math.PI));
+        var fW = Math.exp(-0.5 * Math.pow((iv0 - mu[3]) / sd[3], 2)) / (sd[3] * Math.sqrt(2 * Math.PI));
+        ovl += Math.min(fG, fW) * 0.5;
+      }
+      var overlapPct = Math.round(100 * ovl);
+      sepPill.className = 'prep-pill ' + (overlapPct <= 10 ? 'prep-pill-ok' : 'prep-pill-warn');
+      sepPill.textContent = 'GM/WM overlap ' + overlapPct + '%';
 
       // Draw SVG histogram + 3 Gaussian curves
       svgHist.innerHTML = '';
@@ -2241,9 +2454,17 @@
       axLbl.textContent = 'T1 image intensity'; svgHist.appendChild(axLbl);
 
       matlab.setLines([
-        { text: 'bias_est = 1 + ' + fmt(correction * biasStrength, 2) + ' * basis_field;   % Smooth low-freq bias field', tag: 'corr' },
-        { text: 'img_corr = img_raw ./ bias_est;       % Divide out intensity non-uniformity', tag: 'bias' },
-        { text: '% GM SD = ' + fmt(sd[2],1) + ', WM SD = ' + fmt(sd[3],1) + ' -> overlap ~' + overlapPct + '%', tag: 'corr' }
+        { text: '% Run from your sub-XX folder after Segment (with "Save INU corrected" switched on)', tag: 'init' },
+        { text: "raw  = spm_read_vols(spm_vol('anat/sub-XX-T1w.nii'));          % T1 as it came off the scanner", tag: 'init' },
+        { text: "corr = spm_read_vols(spm_vol('anat/msub-XX-T1w.nii'));         % SPM's bias-corrected T1", tag: 'init' },
+        { text: "gm   = spm_read_vols(spm_vol('anat/c1sub-XX-T1w.nii')) > 0.9;  % voxels that are clearly grey matter", tag: 'init' },
+        { text: "wm   = spm_read_vols(spm_vol('anat/c2sub-XX-T1w.nii')) > 0.9;  % voxels that are clearly white matter", tag: 'init' },
+        { text: 'bias = raw ./ corr;                    % the smooth bias field that SPM estimated', tag: 'bias' },
+        { text: 'a    = ' + fmt(correction, 2) + ';                          % how much of the correction to apply (slider: ' + fmt(correction * 100, 0) + '%)', tag: 'corr' },
+        { text: 'img  = raw ./ (1 + a*(bias - 1));      % a = 0: raw image, a = 1: fully corrected', tag: 'corr' },
+        { text: "figure; histogram(img(gm), 100); hold on; histogram(img(wm), 100); hold off", tag: 'plot' },
+        { text: "legend('grey matter', 'white matter'); xlabel('T1 intensity')   % watch the overlap shrink as a goes to 1", tag: 'plot' },
+        { text: '% (The "coil bias field strength" slider only changes the toy image above.)', tag: 'bias' }
       ], flashTag);
     }
 
@@ -2265,7 +2486,7 @@
     var kernelType = 'gauss'; // 'gauss' | 'circle'
     var demoMode = 'group';   // 'group' | 'dots'
 
-    // Fixed sparse dot field (Slide 52) and noisy 2-subject activation field (64x64, 1 px = 1 mm)
+    // Fixed sparse dot field and noisy 2-subject activation field (64x64, 1 px = 1 mm)
     var S = 64;
     var dotsImg = new Float32Array(S * S);
     var dotCoords = [[14,16],[22,44],[30,22],[40,36],[48,18],[18,52],[44,50],[32,46],[52,32],[26,32]];
@@ -2285,7 +2506,7 @@
     }
 
     var btnGroup = el('button', { class: 'prep-btn prep-btn-sm is-active', type: 'button', text: 'Group overlap (2 subjects)' });
-    var btnDots = el('button', { class: 'prep-btn prep-btn-sm', type: 'button', text: 'Sparse dots (Slide 52)' });
+    var btnDots = el('button', { class: 'prep-btn prep-btn-sm', type: 'button', text: 'Sparse dots' });
     var btnGauss = el('button', { class: 'prep-btn prep-btn-sm is-active', type: 'button', text: 'Gaussian kernel' });
     var btnCircle = el('button', { class: 'prep-btn prep-btn-sm', type: 'button', text: 'Circle kernel' });
 
@@ -2329,11 +2550,11 @@
     var callout = el('div', { class: 'prep-callout' }, [
       el('span', { class: 'prep-callout-label', text: 'Try this' }),
       el('p', {
-        html: 'In <strong>Group overlap</strong> mode, drag FWHM from <code>0 mm</code> (noisy, two barely overlapping spots) to <code>8 mm</code> (peaks fuse and noise drops &rarr; peak Group SNR), then push to <code>16 mm</code> to see over-blurring. Switch to <strong>Sparse dots</strong> and toggle <strong>Circle vs. Gaussian</strong> to reproduce Slide 52.'
+        html: 'In <strong>Group overlap</strong> mode, drag FWHM from <code>0 mm</code> (noisy, two barely overlapping spots) to <code>8 mm</code> (peaks fuse and noise drops &rarr; peak Group SNR), then push to <code>16 mm</code> to see over-blurring. Switch to <strong>Sparse dots</strong> and toggle <strong>Circle vs. Gaussian</strong> to compare a hard-edged average (circle) with a Gaussian weighted average.'
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB / SPM — Gaussian FWHM smoothing');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Gaussian FWHM smoothing on your own scan', { subject: true });
 
     btnGroup.addEventListener('click', function () { demoMode = 'group'; btnGroup.classList.add('is-active'); btnDots.classList.remove('is-active'); render('mode'); });
     btnDots.addEventListener('click', function () { demoMode = 'dots'; btnDots.classList.add('is-active'); btnGroup.classList.remove('is-active'); render('mode'); });
@@ -2390,7 +2611,7 @@
         var mx = 0.001;
         for (var i = 0; i < S * S; i++) if (outD[i] > mx) mx = outD[i];
         for (var j = 0; j < S * S; j++) {
-          // Dark ink dots on warm paper feel (reproducing Slide 52)
+          // Dark ink dots on a light background
           var v = Math.round(248 - 228 * clamp(outD[j] / mx, 0, 1));
           imd.data[j*4] = v; imd.data[j*4+1] = v; imd.data[j*4+2] = v; imd.data[j*4+3] = 255;
         }
@@ -2490,11 +2711,23 @@
       var xAx = svgEl('text', { x: pad.l + pW / 2, y: H - 3, 'text-anchor': 'middle', class: 'prep-axis-label' });
       xAx.textContent = 'Distance from voxel centre (mm)'; svgKern.appendChild(xAx);
 
-      matlab.setLines([
-        { text: 'fwhm  = ' + fmt(fwhm, 1) + ';                        % Full Width at Half Maximum (mm)', tag: 'fwhm' },
-        { text: 'sigma = fwhm / sqrt(8 * log(2));   % Gaussian SD = ' + fmt(sigma, 2) + ' mm', tag: 'fwhm' },
-        { text: 'spm_smooth(\'wra_fmri.nii\', \'swra_fmri.nii\', [' + fmt(fwhm,1) + ' ' + fmt(fwhm,1) + ' ' + fmt(fwhm,1) + ']);', tag: 'kern' }
-      ], flashTag);
+      var fwS = fmt(fwhm, 1);
+      var outName = 'func/test_s' + fwS.replace('.', 'p') + 'mm_vol1.nii';
+      var smLines = [
+        { text: '% Run from your sub-XX folder after Normalise (Write): smooth one volume and compare', tag: 'init' },
+        { text: 'fwhm  = ' + fwS + ';                              % Full Width at Half Maximum (mm)', tag: 'fwhm' },
+        { text: 'sigma = fwhm / sqrt(8*log(2))            % the Gaussian\'s standard deviation = ' + fmt(sigma, 2) + ' mm', tag: 'fwhm' },
+        { text: "in    = 'func/wrsub-XX_ses-mri_task-facerecognition_run-01_bold.nii,1';  % volume 1 of run 1", tag: 'init' },
+        { text: "out   = '" + outName + "';", tag: 'fwhm' }
+      ];
+      if (fwhm < 0.5) {
+        smLines.push({ text: '% FWHM = 0 mm means no smoothing at all: the image stays exactly as it is', tag: 'fwhm' });
+      } else {
+        smLines.push({ text: 'spm_smooth(in, out, [fwhm fwhm fwhm]);   % the same Gaussian smoothing as the Smooth button', tag: 'kern' });
+        smLines.push({ text: 'spm_check_registration(char(in, out));  % view them together: unsmoothed, then smoothed', tag: 'kern' });
+      }
+      smLines.push({ text: '% The Smooth button does this for all 208 volumes and adds the prefix s (swrsub-XX_...)', tag: 'init' });
+      matlab.setLines(smLines, flashTag);
     }
 
     root.appendChild(header);

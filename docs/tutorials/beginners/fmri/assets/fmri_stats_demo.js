@@ -109,18 +109,19 @@
     return betaInc(d2 / 2, d1 / 2, d2 / (d1 * f + d2));
   }
 
-  // Standard normal survival function 1 - Phi(z) (Abramowitz & Stegun 7.1.26)
+  // Standard normal survival function 1 - Phi(z), via a Chebyshev erfc approximation
+  // (Numerical Recipes erfcc) that stays accurate in the far tail, where tiny p-values live
   function normUpperP(z) {
-    var sign = z < 0 ? -1 : 1;
     var x = Math.abs(z) / Math.SQRT2;
-    var t = 1 / (1 + 0.3275911 * x);
-    var erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-    return 0.5 * (1 - sign * erf);
+    var t = 1 / (1 + 0.5 * x);
+    var erfc = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 +
+      t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return z >= 0 ? 0.5 * erfc : 1 - 0.5 * erfc;
   }
 
   function normInvUpper(alpha) {
-    var lo = 0, hi = 8;
-    for (var i = 0; i < 60; i++) {
+    var lo = -8, hi = 38;
+    for (var i = 0; i < 80; i++) {
       var mid = 0.5 * (lo + hi);
       if (normUpperP(mid) > alpha) lo = mid; else hi = mid;
     }
@@ -276,9 +277,25 @@
     var code = cmIdx >= 0 ? line.slice(0, cmIdx) : line;
     var cm = cmIdx >= 0 ? line.slice(cmIdx) : '';
     var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-    var out = esc(code)
-      .replace(/\b(spm_hrf|spm_dctmtx|spm_Tcdf|spm_Fcdf|spm_invNcdf|spm_uc_RF|conv|diff|ones|zeros|eye|inv|sqrt|mean|std|sum|size|rank|load)\b/g, '<span class="tok-kw">$1</span>')
-      .replace(/(-?\b\d+(?:\.\d+)?\b)/g, '<span class="tok-num">$1</span>');
+    // Split off quoted strings (a quote straight after a name, ')', ']', '}', '.' or a quote is a transpose)
+    var parts = [], buf = '', inStr = false;
+    for (var ci = 0; ci < code.length; ci++) {
+      var ch = code.charAt(ci);
+      if (ch === "'") {
+        if (inStr) { buf += ch; parts.push(buf); buf = ''; inStr = false; continue; }
+        var prev = ci > 0 ? code.charAt(ci - 1) : ' ';
+        if (!/[A-Za-z0-9_)\]}.']/.test(prev)) { parts.push(buf); buf = ch; inStr = true; continue; }
+      }
+      buf += ch;
+    }
+    parts.push(buf);
+    if (parts.length % 2 === 0) parts.push('');
+    var out = parts.map(function (part, i) {
+      if (i % 2 === 1) return '<span class="tok-str">' + esc(part) + '</span>';
+      return esc(part)
+        .replace(/\b(spm_hrf|spm_dctmtx|spm_Tcdf|spm_Fcdf|spm_invNcdf|spm_uc|spm_conv|spm_get_data|spm_jobman|spm_select|spm_vol|conv|gradient|ones|zeros|eye|pinv|sqrt|mean|std|sum|size|rank|load|plot|figure|numel|round|for|end)\b/g, '<span class="tok-kw">$1</span>')
+        .replace(/(-?\b\d+(?:\.\d+)?(?:e-?\d+)?\b)/g, '<span class="tok-num">$1</span>');
+    }).join('');
     if (cm) out += '<span class="tok-cm">' + esc(cm) + '</span>';
     return out;
   }
@@ -568,17 +585,20 @@
       axLbl.textContent = 'Time (seconds)'; svg.appendChild(axLbl);
 
       var peakSec = peakDelay - 1.0;
-      var stimCode = mode === 'single'
-        ? 'stim = zeros(121,1); stim(17) = 1;                % Single event at t = 8 s'
-        : mode === 'events'
-        ? 'onsets = [' + impulses.join(' ') + '];                  % Event times (s)'
-        : 'stim = double((t>=8 & t<=22) | (t>=34 & t<=48));  % Block design boxcar';
-
-      matlab.setLines([
-        { text: 'hrf  = spm_hrf(0.5, [' + fmt(peakDelay, 1) + ' ' + fmt(peakDelay + 10, 1) + ' 1 1 6 0 32]);  % Peaks at ~' + fmt(peakSec, 1) + ' s', tag: 'peak' },
-        { text: stimCode, tag: 'stim' },
-        { text: 'x    = conv(stim, hrf);  x = x(1:length(stim));    % Predicted BOLD column', tag: 'mode' }
-      ], flashTag);
+      var codeLines = [
+        { text: 'dt   = 0.5;                                % time step (seconds)', tag: 'init' },
+        { text: 't    = (0:dt:' + TMAX + ')\';                         % a ' + TMAX + '-second timeline', tag: 'init' },
+        { text: 'hrf  = spm_hrf(dt, [' + fmt(peakDelay, 1) + ' ' + fmt(peakDelay + 10, 1) + ' 1 1 6 0 32]);  % HRF that peaks ~' + fmt(peakSec, 1) + ' s after a stimulus', tag: 'peak' }
+      ];
+      if (mode === 'block') {
+        codeLines.push({ text: 'stim = double((t >= 8 & t <= 22) | (t >= 34 & t <= 48));  % two blocks of stimulation', tag: 'mode' });
+      } else {
+        codeLines.push({ text: 'onsets = [' + impulses.join(' ') + '];' + (mode === 'single' ? '                                % one stimulus at 8 s' : '                    % stimulus times (s)'), tag: mode === 'single' ? 'mode' : 'stim' });
+        codeLines.push({ text: 'stim = zeros(size(t));  stim(round(onsets/dt) + 1) = 1;   % a spike at each stimulus', tag: 'stim' });
+      }
+      codeLines.push({ text: 'x    = conv(stim, hrf);  x = x(1:numel(stim));  % add up one HRF per stimulus', tag: 'mode' });
+      codeLines.push({ text: "figure; plot(t, stim, t, x/max(x)); xlabel('Time (s)'); legend('stimuli', 'predicted BOLD')", tag: 'plot' });
+      matlab.setLines(codeLines, flashTag);
     }
 
     root.appendChild(header);
@@ -734,10 +754,15 @@
       svg.appendChild(b2Label);
 
       matlab.setLines([
-        { text: 'hrf  = spm_hrf(0.25);', tag: 'init' },
-        { text: 'dhrf = [0; diff(hrf)] / 0.25;         % Temporal derivative (slope)', tag: 'toggle' },
-        { text: includeDeriv ? 'X    = [hrf, dhrf];                   % 2-column flexible basis' : 'X    = hrf;                           % Canonical HRF only', tag: 'toggle' },
-        { text: 'beta = X \\ y_shifted;                 % R^2 = ' + fmt(r2 * 100, 1) + '%', tag: 'shift' }
+        { text: 'dt    = 0.25;                                 % time step (seconds)', tag: 'init' },
+        { text: 'hrf   = spm_hrf(dt);                          % canonical HRF (peaks at about 5 s)', tag: 'init' },
+        { text: 'shift = ' + fmt(shiftSec, 1) + ';                                  % true peak shift (s): + late, - early', tag: 'shift' },
+        { text: 'y     = spm_hrf(dt, [6 16 1 1 6 shift 32]);   % the "true" response: the same HRF, shifted', tag: 'shift' },
+        { text: 'dhrf  = gradient(hrf) / dt;                   % temporal derivative = slope of the HRF', tag: 'toggle' },
+        { text: includeDeriv ? 'X     = [hrf, dhrf];                          % 2-column model: HRF + derivative' : 'X     = hrf;                                  % 1-column model: canonical HRF only', tag: 'toggle' },
+        { text: 'beta  = X \\ y                                 % best-fitting weights' + (includeDeriv ? ' (beta(2) < 0 means later)' : ''), tag: 'shift' },
+        { text: 'R2    = 1 - sum((y - X*beta).^2) / sum(y.^2)  % fraction explained (figure: ' + fmt(r2 * 100, 1) + '%)', tag: 'shift' },
+        { text: "t = (0:numel(y)-1)' * dt;  figure; plot(t, y, 'k', t, X*beta, 'b--'); legend('true', 'model')", tag: 'plot' }
       ], flashTag);
     }
 
@@ -821,8 +846,8 @@
     var cbDeriv = el('input', { type: 'checkbox' });
     var cbDrift = el('input', { type: 'checkbox' });
     var cbMotion = el('input', { type: 'checkbox' });
-    var btnSimple = el('button', { class: 'stats-btn stats-btn-sm is-active', type: 'button', text: 'Simple model (Slide 12)' });
-    var btnFull = el('button', { class: 'stats-btn stats-btn-sm', type: 'button', text: 'Full SPM model (Slide 21)' });
+    var btnSimple = el('button', { class: 'stats-btn stats-btn-sm is-active', type: 'button', text: 'Simple model' });
+    var btnFull = el('button', { class: 'stats-btn stats-btn-sm', type: 'button', text: 'Full SPM model' });
 
     function syncCheckboxes() {
       cbHrf.checked = opts.hrf;
@@ -849,7 +874,7 @@
         el('h3', { class: 'stats-title', text: 'Why Adding Confounds Increases Your t-Statistic' }),
         el('p', {
           class: 'stats-subtitle',
-          text: 'Start with a simple on/off boxcar (Slide 12), then switch on HRF convolution, temporal derivative, cosine drift basis, and 6 head-motion regressors to see residual noise collapse and t soar.'
+          text: 'Start with a simple on/off boxcar, then switch on HRF convolution, the temporal derivative, the cosine drift basis and the 6 head-motion regressors, and watch the residual noise shrink and t grow. (A simulated block-design voxel; the code below does the same with your own data.)'
         })
       ]),
       el('div', { class: 'stats-header-actions' }, [btnSimple, btnFull])
@@ -893,11 +918,11 @@
     var callout = el('div', { class: 'stats-callout' }, [
       el('span', { class: 'stats-callout-label', text: 'Try this' }),
       el('p', {
-        html: 'Notice the sharp head-motion spike around scan <code>36</code> and slow downward baseline drift. Tick each regressor one by one &mdash; removing structured confounds shrinks <code>ResMS</code> dramatically, driving the exact same stimulus from weak/noisy to a crystal-clear activation.'
+        html: 'Notice the sharp head-motion spike around scan <code>36</code> and the slow drift of the baseline. Tick each regressor one by one &mdash; removing structured confounds shrinks <code>ResMS</code> dramatically, driving the exact same stimulus from weak/noisy to a crystal-clear activation.'
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — Assembling the first-level design matrix X');
+    var matlab = createMatlabBox('Live MATLAB / SPM — The same model choices on your own first-level data');
 
     function render(flashTag) {
       // Build columns: always Col 1 = Stimulus (boxcar or HRF), last col = Constant
@@ -1011,17 +1036,37 @@
       var axX = svgEl('text', { x: pad.l + pW / 2, y: H - 3, 'text-anchor': 'middle', class: 'stats-axis-label' });
       axX.textContent = 'Scan number (TR = 2 s)'; svgTS.appendChild(axX);
 
-      var parts = [opts.hrf ? 'stim_hrf' : 'stim_boxcar'];
-      if (opts.deriv) parts.push('stim_dhrf');
-      if (opts.motion) parts.push('rp_motion');
-      if (opts.drift) parts.push('spm_dctmtx(64, 3)');
-      parts.push('ones(64, 1)');
-
-      matlab.setLines([
-        { text: 'X    = [' + parts.join(', ') + '];   % ' + P + ' columns', tag: flashTag || 'full' },
-        { text: 'beta = X \\ y;   r = y - X*beta;   v = sum(r.^2)/' + fit.nu + ';  % ResMS = ' + fmt(fit.v, 2), tag: 'motion' },
-        { text: 'c    = [1 zeros(1, ' + (P - 1) + ')];  t = (c*beta) / sqrt(v*c*inv(X\'*X)*c\')  % = ' + fmt(tStat, 2), tag: 'hrf' }
-      ], flashTag);
+      // The same model choices, applied to run 1 of the student's own first-level model
+      var parts = ['stim'];
+      var cl = [
+        { text: '% Run in your first-level results folder (the one with SPM.mat), after Estimate', tag: 'init' },
+        { text: "load('SPM.mat');", tag: 'init' },
+        { text: 'n   = SPM.nscan(1);                                % number of scans in run 1', tag: 'init' },
+        { text: 'xyz = SPM.xVol.M \\ [42; -52; -18; 1];             % voxel at MNI [42 -52 -18] (right fusiform gyrus)', tag: 'init' },
+        { text: 'y   = spm_get_data(SPM.xY.VY(1:n), xyz(1:3));     % its time course in run 1', tag: 'init' }
+      ];
+      if (opts.hrf) {
+        cl.push({ text: 'stim   = SPM.xX.X(1:n, [1 3 5]);                % Famous, Unfamiliar, Scrambled, convolved with the HRF', tag: 'hrf' });
+      } else {
+        cl.push({ text: 'U      = [SPM.Sess(1).U.u];                     % the 3 stimulus trains, before HRF convolution', tag: 'hrf' });
+        cl.push({ text: 'stim   = full(U((0:n-1)*SPM.xBF.T + SPM.xBF.T0 + 32, :));  % sampled once per scan', tag: 'hrf' });
+      }
+      if (opts.deriv) { parts.push('dstim'); cl.push({ text: 'dstim  = SPM.xX.X(1:n, [2 4 6]);                % their temporal derivatives', tag: 'deriv' }); }
+      if (opts.motion) { parts.push('motion'); cl.push({ text: 'motion = SPM.xX.X(1:n, 7:12);                   % 6 head-motion parameters (rp_*.txt)', tag: 'motion' }); }
+      if (opts.drift) { parts.push('drift'); cl.push({ text: 'drift  = SPM.xX.K(1).X0;                        % slow cosine drifts (the 128 s high-pass filter)', tag: 'drift' }); }
+      parts.push('ones(n, 1)');
+      cl.push({ text: 'X    = [' + parts.join(', ') + '];        % design matrix: constant in the last column', tag: flashTag || 'full' });
+      cl.push({ text: 'beta = X \\ y;                                      % least-squares fit', tag: 'fit' });
+      cl.push({ text: 'r    = y - X*beta;                                 % residuals: what the model misses', tag: 'fit' });
+      cl.push({ text: 'df   = n - rank(X);                                % degrees of freedom', tag: 'fit' });
+      cl.push({ text: 'v    = sum(r.^2) / df                              % residual variance (like ResMS.nii)', tag: 'fit' });
+      cl.push({ text: 'c    = [1 1 1 zeros(1, size(X,2) - 3)] / 3;        % average response to the 3 stimulus types', tag: 'fit' });
+      cl.push({ text: "t    = (c*beta) / sqrt(v * (c*pinv(X'*X)*c'))      % t statistic", tag: 'fit' });
+      cl.push({ text: 'p    = 1 - spm_Tcdf(t, df)                         % uncorrected p-value', tag: 'fit' });
+      cl.push({ text: "figure; plot(1:n, y, 1:n, X*beta); xlabel('Scan'); legend('data', 'model fit')", tag: 'plot' });
+      cl.push({ text: '% Tick boxes above to add/remove columns, then re-run: v should shrink and t grow.', tag: 'fit' });
+      cl.push({ text: '% (SPM\'s own t is a little different because it also models serial correlations.)', tag: 'fit' });
+      matlab.setLines(cl, flashTag);
     }
 
     root.appendChild(header);
@@ -1115,7 +1160,7 @@
     var callout = el('div', { class: 'stats-callout' }, [
       el('span', { class: 'stats-callout-label', text: 'Try this' }),
       el('p', {
-        html: 'With <strong>Uncorrected (p &lt; 0.05)</strong>, ~200 false-positive voxels light up in pure noise! Switch to <strong>Random Field Theory</strong> and slide <strong>FWHM</strong> from <code>0 mm</code> to <code>10 mm</code>: smooth images contain fewer independent resolution elements (<em>resels</em>), so RFT relaxes the threshold cleanly below Bonferroni.'
+        html: 'With <strong>Uncorrected (p &lt; 0.05)</strong>, about 5% of the voxels (roughly 200 of 4096) light up in pure noise! Switch to <strong>Random Field Theory</strong> and slide <strong>FWHM</strong> from <code>0 mm</code> to <code>10 mm</code>: smooth images contain fewer independent resolution elements (<em>resels</em>), so RFT relaxes the threshold cleanly below Bonferroni.'
       })
     ]);
 
@@ -1277,10 +1322,17 @@
         '</strong> resels at FWHM = ' + fmt(fwhm, 0) + ' mm. Active threshold <code>u = ' + fmt(uActive, 2) + '</code>.';
 
       matlab.setLines([
-        { text: 'N      = ' + searchN + ';  fwhm = ' + fmt(fwhm, 1) + ';          % Search voxels & smoothness', tag: 'svc' },
-        { text: 'u_bonf = spm_invNcdf(1 - 0.05 / N)    % Bonferroni threshold = ' + fmt(uBonf, 2), tag: 'method' },
-        { text: 'resels = N / max(1, fwhm^2);          % Effective resolution elements = ' + fmt(resels, 1), tag: 'fwhm' },
-        { text: '% RFT FWE (p<0.05) threshold u_rft = ' + fmt(uRft, 2) + '  (active u = ' + fmt(uActive, 2) + ')', tag: 'method' }
+        { text: 'N      = ' + searchN + ';                              % voxels searched' + (svc ? ' (small volume)' : ' (64 x 64 slice)'), tag: 'svc' },
+        { text: 'fwhm   = ' + fmt(fwhm, 0) + ';                                 % smoothness (FWHM, in voxels)', tag: 'fwhm' },
+        { text: 'u_unc  = spm_invNcdf(1 - 0.05)                % uncorrected threshold = ' + fmt(uUnc, 2), tag: 'method' },
+        { text: 'u_bonf = spm_invNcdf(1 - 0.05/N)              % Bonferroni threshold  = ' + fmt(uBonf, 2), tag: 'method' },
+        { text: 'R      = [1 0 N/max(fwhm,1)^2 0];             % resel counts: ' + fmt(resels, 1) + ' resels in this 2D image', tag: 'fwhm' },
+        { text: 'u_rft  = spm_uc(0.05, [1 1], \'Z\', R, 1, N)    % RFT threshold (never above Bonferroni) = ' + fmt(uRft, 2), tag: 'method' },
+        { text: '% Test it on your own pure-noise image:', tag: 'noise' },
+        { text: 'z = randn(64);  if fwhm > 0, z = spm_conv(z, fwhm); end;  z = z / std(z(:));', tag: 'noise' },
+        { text: 'n_false = [nnz(z > u_unc), nnz(z > u_bonf), nnz(z > u_rft)]   % false positives', tag: 'noise' },
+        { text: '% In your first-level folder, this gives the FWE threshold shown under the results table:', tag: 'spm' },
+        { text: "% load('SPM.mat'); u = spm_uc(0.05, [1 SPM.xX.erdf], 'T', SPM.xVol.R, 1, SPM.xVol.S)", tag: 'spm' }
       ], flashTag);
     }
 
@@ -1301,70 +1353,111 @@
      7. FIGURE 5: Contrasts & Reading an SPM Results Table
      ------------------------------------------------------------------------ */
   function mountSpmTable(root) {
+    // Illustrative results for the face-processing model built in the first-level tutorial.
+    // Design matrix: 26 columns = [F dF U dU S dS R1..R6] for run 1, the same for run 2, then 2 constants.
+    var DF = 385;                         // roughly the residual degrees of freedom of that model
+    var RESELS = [1, 60, 600, 1600];      // typical resel counts for a whole brain smoothed by 8 mm
+    var COL_NAMES = ['F', 'dF', 'U', 'dU', 'S', 'dS', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6'];
+    COL_NAMES = COL_NAMES.concat(COL_NAMES).concat(['c1', 'c2']);
+
+    function zeroRow() { var r = []; for (var i = 0; i < 26; i++) r.push(0); return r; }
+    function tRow(w6) { var r = zeroRow(); for (var i = 0; i < 6; i++) { r[i] = w6[i]; r[12 + i] = w6[i]; } return r; }
+    function anyEffectRows() {
+      var rows = [];
+      for (var i = 0; i < 6; i++) { var r = zeroRow(); r[i] = 1; r[12 + i] = 1; rows.push(r); }
+      return rows;
+    }
+    function motionRows() {
+      var rows = [];
+      for (var i = 0; i < 6; i++) { var a = zeroRow(); a[6 + i] = 1; rows.push(a); }
+      for (var j = 0; j < 6; j++) { var b = zeroRow(); b[18 + j] = 1; rows.push(b); }
+      return rows;
+    }
+
     var CONTRASTS = {
-      posT: {
-        name: 'T: Positive Stimuli',
-        statLabel: 'T',
-        rows: [[1, 0, 0, 0, 0, 0, 0, 0, 0]],
-        code: "c = [1 0  0 0 0 0 0 0  0];   % Positive effect of Stim*HRF (con_0001.nii)",
+      faces: {
+        name: 'T: Faces − Scrambled',
+        stat: 'T',
+        rows: [tRow([0.5, 0, 0.5, 0, -1, 0])],
+        weights: '[0.5 0 0.5 0 -1 0  0 0 0 0 0 0  0.5 0 0.5 0 -1 0  0 0 0 0 0 0  0 0]',
         peaks: [
-          { region: 'Left Motor Cortex', peak: true, pFwe: 0.0001, stat: 8.42, z: 6.18, pUnc: 0.00001, xyz: [-38, -22, 54], px: [0.30, 0.56], r: 16 },
-          { region: 'Left Premotor (sub-peak)', peak: false, pFwe: 0.0042, stat: 6.15, z: 5.02, pUnc: 0.00003, xyz: [-32, -8, 56], px: [0.34, 0.44], r: 10 },
-          { region: 'Visual Cortex (V1)', peak: true, pFwe: 0.0118, stat: 5.64, z: 4.71, pUnc: 0.00008, xyz: [10, -86, 4], px: [0.56, 0.80], r: 13 },
-          { region: 'Right Frontal (n.s. FWE)', peak: true, pFwe: 0.4120, stat: 3.48, z: 3.21, pUnc: 0.00066, xyz: [36, 28, 22], px: [0.69, 0.28], r: 7 }
+          { region: 'Right fusiform gyrus', peak: true, stat: 9.21, k: 412, xyz: [42, -52, -20] },
+          { region: 'Right inferior occipital gyrus', peak: false, stat: 7.35, k: 0, xyz: [40, -80, -10] },
+          { region: 'Left fusiform gyrus', peak: true, stat: 7.82, k: 268, xyz: [-40, -54, -20] },
+          { region: 'Right amygdala', peak: true, stat: 5.28, k: 24, xyz: [20, -6, -16] },
+          { region: 'Right inferior frontal gyrus', peak: true, stat: 4.12, k: 9, xyz: [44, 20, 24] }
         ]
       },
-      negT: {
-        name: 'T: Negative Stimuli',
-        statLabel: 'T',
-        rows: [[-1, 0, 0, 0, 0, 0, 0, 0, 0]],
-        code: "c = [-1 0  0 0 0 0 0 0  0];  % Deactivation / Rest > Task (con_0002.nii)",
+      famous: {
+        name: 'T: Famous − Unfamiliar',
+        stat: 'T',
+        rows: [tRow([1, 0, -1, 0, 0, 0])],
+        weights: '[1 0 -1 0 0 0  0 0 0 0 0 0  1 0 -1 0 0 0  0 0 0 0 0 0  0 0]',
         peaks: [
-          { region: 'Posterior Cingulate (DMN)', peak: true, pFwe: 0.0028, stat: 6.32, z: 5.12, pUnc: 0.00002, xyz: [-2, -52, 28], px: [0.49, 0.67], r: 15 },
-          { region: 'Medial Prefrontal (DMN)', peak: true, pFwe: 0.0195, stat: 5.41, z: 4.56, pUnc: 0.00011, xyz: [4, 54, 12], px: [0.52, 0.21], r: 12 }
+          { region: 'Precuneus / posterior cingulate', peak: true, stat: 5.41, k: 38, xyz: [-4, -56, 30] },
+          { region: 'Left anterior temporal lobe', peak: true, stat: 4.36, k: 11, xyz: [-52, 4, -30] },
+          { region: 'Medial prefrontal cortex', peak: true, stat: 4.02, k: 7, xyz: [-2, 52, -8] }
         ]
       },
-      anyStimF: {
-        name: 'F: Any Stimulus (HRF + dHRF)',
-        statLabel: 'F',
-        rows: [
-          [1, 0, 0, 0, 0, 0, 0, 0, 0],
-          [0, 1, 0, 0, 0, 0, 0, 0, 0]
-        ],
-        code: "C = [1 0  0 0 0 0 0 0  0;   % Any variance explained by HRF or dHRF\n     0 1  0 0 0 0 0 0  0];  % (2-row F-contrast, Slide 28)",
+      anyF: {
+        name: 'F: Any effect of the stimuli',
+        stat: 'F',
+        rows: anyEffectRows(),
+        weights: '[eye(6) zeros(6) eye(6)]',
         peaks: [
-          { region: 'Left Motor Cortex', peak: true, pFwe: 0.0001, stat: 41.2, z: 6.35, pUnc: 0.00001, xyz: [-38, -22, 54], px: [0.30, 0.56], r: 16 },
-          { region: 'Posterior Cingulate (DMN)', peak: true, pFwe: 0.0031, stat: 23.8, z: 5.08, pUnc: 0.00002, xyz: [-2, -52, 28], px: [0.49, 0.67], r: 14 },
-          { region: 'Visual Cortex (delayed)', peak: true, pFwe: 0.0064, stat: 21.1, z: 4.89, pUnc: 0.00005, xyz: [10, -86, 4], px: [0.56, 0.80], r: 13 }
+          { region: 'Primary visual cortex', peak: true, stat: 42.6, k: 1830, xyz: [12, -88, -2] },
+          { region: 'Left motor cortex (button presses)', peak: true, stat: 14.1, k: 344, xyz: [-38, -22, 56] },
+          { region: 'Right fusiform gyrus', peak: false, stat: 9.6, k: 0, xyz: [42, -52, -20] }
         ]
       },
       motionF: {
-        name: 'F: Any Head Motion (6 cols)',
-        statLabel: 'F',
-        rows: [
-          [0, 0, 1, 0, 0, 0, 0, 0, 0],
-          [0, 0, 0, 1, 0, 0, 0, 0, 0],
-          [0, 0, 0, 0, 1, 0, 0, 0, 0],
-          [0, 0, 0, 0, 0, 1, 0, 0, 0],
-          [0, 0, 0, 0, 0, 0, 1, 0, 0],
-          [0, 0, 0, 0, 0, 0, 0, 1, 0]
-        ],
-        code: "C = [zeros(6,2), eye(6), zeros(6,1)];  % 6-row F-contrast (Slide 29)\n% Highlights brain edges where head motion drives signal jumps!",
+        name: 'F: Any effect of head motion',
+        stat: 'F',
+        rows: motionRows(),
+        weights: 'C',
+        pre: ['C = zeros(12, 26);', 'C(1:6, 7:12)   = eye(6);           % the 6 motion columns of run 1', 'C(7:12, 19:24) = eye(6);           % the 6 motion columns of run 2'],
         peaks: [
-          { region: 'Frontal Brain Edge', peak: true, pFwe: 0.0001, stat: 18.6, z: 6.04, pUnc: 0.00001, xyz: [0, 66, 10], px: [0.50, 0.14], r: 14 },
-          { region: 'Right Temporal Rim', peak: true, pFwe: 0.0014, stat: 14.2, z: 5.31, pUnc: 0.00002, xyz: [62, -14, -8], px: [0.80, 0.52], r: 12 }
+          { region: 'Frontal edge of the brain', peak: true, stat: 6.2, k: 520, xyz: [0, 62, -10] },
+          { region: 'Right temporal edge', peak: true, stat: 4.1, k: 140, xyz: [62, -14, -8] }
         ]
       }
     };
 
-    var COL_NAMES = ['HRF', 'dHRF', 'Tx', 'Ty', 'Tz', 'Rx', 'Ry', 'Rz', 'Cst'];
-    var activeKey = 'posT';
+    // Turn each made-up peak statistic into consistent Z, uncorrected p and FWE-corrected p
+    function ecDensitySum(u) {
+      var a = 4 * Math.log(2), e = Math.exp(-u * u / 2);
+      return RESELS[0] * normUpperP(u) +
+        RESELS[1] * Math.sqrt(a) / (2 * Math.PI) * e +
+        RESELS[2] * a / Math.pow(2 * Math.PI, 1.5) * u * e +
+        RESELS[3] * Math.pow(a, 1.5) / Math.pow(2 * Math.PI, 2) * (u * u - 1) * e;
+    }
+    // Z height that gives p(FWE) = 0.05 for these resel counts
+    var Z_FWE = (function () {
+      var lo = 2, hi = 10;
+      for (var i = 0; i < 60; i++) {
+        var mid = 0.5 * (lo + hi);
+        if (1 - Math.exp(-ecDensitySum(mid)) > 0.05) lo = mid; else hi = mid;
+      }
+      return 0.5 * (lo + hi);
+    })();
+    Object.keys(CONTRASTS).forEach(function (key) {
+      var spec = CONTRASTS[key];
+      var df1 = spec.rows.length;
+      spec.peaks.forEach(function (pk) {
+        pk.pUnc = spec.stat === 'T' ? tUpperP(pk.stat, DF) : fUpperP(pk.stat, df1, DF);
+        pk.z = normInvUpper(pk.pUnc);
+        pk.pFwe = clamp(1 - Math.exp(-ecDensitySum(pk.z)), 0, 1);
+      });
+      spec.label = spec.stat === 'T' ? 'T' : 'F';
+    });
+
+    var activeKey = 'faces';
     var selectedIdx = 0;
     var dimIgnored = true;
 
     var btnMap = {};
     var btnRow = el('div', { style: 'display:flex;gap:5px;flex-wrap:wrap;' });
-    ['posT', 'negT', 'anyStimF', 'motionF'].forEach(function (k) {
+    Object.keys(CONTRASTS).forEach(function (k) {
       var b = el('button', { class: 'stats-btn stats-btn-sm' + (k === activeKey ? ' is-active' : ''), type: 'button', text: CONTRASTS[k].name });
       b.addEventListener('click', function () {
         activeKey = k; selectedIdx = 0;
@@ -1381,7 +1474,7 @@
         el('h3', { class: 'stats-title', text: 'Inspecting T/F Contrasts and Reading an SPM Results Table' }),
         el('p', {
           class: 'stats-subtitle',
-          text: 'Switch between T and F contrasts from Slides 24–29, then click any row in the SPM Results Table to jump the crosshair to that exact coordinate (x, y, z mm) on the brain slice.'
+          text: 'Switch between the contrasts from the first-level tutorial (26-column face model), then click any row of the results table to move the crosshair to that peak. The numbers are a realistic made-up example, not your results.'
         })
       ])
     ]);
@@ -1394,9 +1487,10 @@
     dimCheck.addEventListener('change', function () { dimIgnored = dimCheck.checked; render(); });
 
     var tableWrap = el('div', { style: 'overflow-x:auto;' });
+    var footNote = el('div', { style: 'font-family:var(--s-font-mono);font-size:10.5px;color:var(--s-ink-muted);margin-top:6px;' });
 
     var leftPanel = el('div', { class: 'stats-panel' }, [
-      el('div', { class: 'stats-panel-title', text: 'Thresholded SPM Slice' }),
+      el('div', { class: 'stats-panel-title', text: 'Thresholded SPM (glass-brain view from above)' }),
       el('div', { class: 'stats-canvas-wrap', style: 'background:#0d1015;padding:4px;' }, [cBrain]),
       coordNote
     ]);
@@ -1404,65 +1498,68 @@
     var rightPanel = el('div', { class: 'stats-panel' }, [
       el('div', { class: 'stats-panel-title' }, [
         el('span', { text: 'SPM Results Table (click a row)' }),
-        el('label', { class: 'stats-toggle' }, [dimCheck, 'Mark ignored columns (Slide 33)'])
+        el('label', { class: 'stats-toggle' }, [dimCheck, 'Grey out columns you can ignore for now'])
       ]),
       tableWrap,
+      footNote,
       el('div', { style: 'font-size:11px;color:var(--s-ink-muted);margin-top:7px;line-height:1.45;' }, [
         'Focus on ',
         el('strong', { text: 'p(FWE-corr)' }),
         ' for whole-brain inference; ',
         el('code', { text: 'p(unc)' }),
-        ' only applies if you had a single pre-specified voxel hypothesis. Darker bold rows mark each blob’s main peak; lighter rows are sub-peaks within the same cluster.'
+        ' only applies if you had a single pre-specified voxel hypothesis. Bold rows are the highest peak of each cluster (blob); plain rows are other local maxima more than 8 mm away inside the same cluster.'
       ])
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB / SPM — Specifying T and F contrasts');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Adding this contrast to your own SPM.mat');
+
+    function toPx(xyz, W, H) {
+      // Top-down (axial) projection: right = right, up = anterior
+      return [W * (0.5 + xyz[0] / 175), H * (0.53 - xyz[1] / 215)];
+    }
 
     function render(flashTag) {
       var spec = CONTRASTS[activeKey];
       var sel = spec.peaks[Math.min(selectedIdx, spec.peaks.length - 1)];
 
-      // Contrast weight strip
+      // Contrast weight strip (one cell per design-matrix column)
       conStrip.innerHTML = '';
-      conStrip.appendChild(el('strong', { style: 'margin-right:6px;', text: spec.statLabel + ' weights:' }));
-      var firstRow = spec.rows[0];
+      conStrip.appendChild(el('strong', { style: 'margin-right:6px;', text: spec.stat === 'T' ? 'T weights:' : 'F (' + spec.rows.length + ' rows) uses:' }));
       for (var ci = 0; ci < COL_NAMES.length; ci++) {
-        var val = firstRow[ci];
-        var anyNonZero = spec.rows.some(function (r) { return r[ci] !== 0; });
-        var cls = 'stats-con-cell' + (val > 0 || (spec.rows.length > 1 && anyNonZero) ? ' is-pos' : val < 0 ? ' is-neg' : '');
-        var dispVal = (activeKey === 'motionF' && ci >= 2 && ci <= 7) ? 'I₆' : (spec.rows.length > 1 && anyNonZero) ? '1' : String(val);
+        if (ci === 12 || ci === 24) conStrip.appendChild(el('span', { class: 'stats-con-sep', text: ci === 12 ? 'run 2' : 'const' }));
+        if (ci === 0) conStrip.appendChild(el('span', { class: 'stats-con-sep', text: 'run 1' }));
+        var val = 0, used = false;
+        spec.rows.forEach(function (r) { if (r[ci] !== 0) { used = true; val = r[ci]; } });
+        var cls = 'stats-con-cell' + (spec.stat === 'F' ? (used ? ' is-pos' : '') : (val > 0 ? ' is-pos' : val < 0 ? ' is-neg' : ''));
+        var dispVal = spec.stat === 'F' ? (used ? '✓' : '0') : String(val);
         conStrip.appendChild(el('span', { class: cls }, [
           el('span', { style: 'font-size:9px;opacity:0.75;', text: COL_NAMES[ci] }),
           el('span', { text: dispVal })
         ]));
       }
 
-      // Draw synthetic brain slice + blobs + crosshair
+      // Stylised glass-brain outline, blobs and crosshair
       var ctx = cBrain.getContext('2d');
       var W = cBrain.width, H = cBrain.height;
       ctx.fillStyle = '#0d1015';
       ctx.fillRect(0, 0, W, H);
-
-      // Stylized axial silhouette
       ctx.fillStyle = '#2b323c';
       ctx.beginPath();
-      ctx.ellipse(W * 0.5, H * 0.5, W * 0.35, H * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(W * 0.5, H * 0.53, W * 0.40, H * 0.46, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#3f4855';
+      ctx.strokeStyle = '#4a5462';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(W * 0.5, H * 0.5, W * 0.27, H * 0.33, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Ventricles
-      ctx.fillStyle = '#14181f';
-      ctx.beginPath();
-      ctx.ellipse(W * 0.44, H * 0.5, W * 0.04, H * 0.11, -0.25, 0, Math.PI * 2);
-      ctx.ellipse(W * 0.56, H * 0.5, W * 0.04, H * 0.11, 0.25, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(W * 0.5, H * 0.08); ctx.lineTo(W * 0.5, H * 0.98);
+      ctx.stroke();
+      ctx.fillStyle = '#7c8791';
+      ctx.font = '600 10px sans-serif';
+      ctx.fillText('L', 6, 14); ctx.fillText('R', W - 14, 14);
 
-      // Blobs
       spec.peaks.forEach(function (pk) {
-        var bx = pk.px[0] * W, by = pk.px[1] * H;
-        var grad = ctx.createRadialGradient(bx, by, 1, bx, by, pk.r);
+        var pp = toPx(pk.xyz, W, H);
+        var rad = pk.peak ? clamp(4 + Math.sqrt(pk.k) * 0.55, 5, 22) : 6;
+        var grad = ctx.createRadialGradient(pp[0], pp[1], 1, pp[0], pp[1], rad);
         if (pk.pFwe < 0.05) {
           grad.addColorStop(0, 'rgba(255, 220, 120, 0.96)');
           grad.addColorStop(0.55, 'rgba(224, 92, 46, 0.85)');
@@ -1473,33 +1570,32 @@
         }
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(bx, by, pk.r, 0, Math.PI * 2);
+        ctx.arc(pp[0], pp[1], rad, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // Selected crosshair
-      var sx = sel.px[0] * W, sy = sel.px[1] * H;
+      var sp = toPx(sel.xyz, W, H);
       ctx.strokeStyle = '#58bfc9';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(sx, 8); ctx.lineTo(sx, H - 8);
-      ctx.moveTo(8, sy); ctx.lineTo(W - 8, sy);
+      ctx.moveTo(sp[0], 8); ctx.lineTo(sp[0], H - 8);
+      ctx.moveTo(8, sp[1]); ctx.lineTo(W - 8, sp[1]);
       ctx.stroke();
 
-      coordNote.textContent = sel.region + ' [' + sel.xyz.join(', ') + '] mm';
+      coordNote.textContent = sel.region + ' [' + sel.xyz.join(', ') + '] mm' + (sel.pFwe < 0.05 ? '' : '  (not significant after FWE correction)');
 
-      // Render SPM Results Table
+      // Results table
       var tbl = el('table', { class: 'stats-spm-table' });
       var igCls = dimIgnored ? 'col-ignore' : '';
       tbl.appendChild(el('thead', null, [
         el('tr', null, [
-          el('th', { class: igCls, text: 'k_E' }),
-          el('th', { class: 'col-key', text: 'p(FWE)' }),
-          el('th', { class: igCls, text: 'q(FDR)' }),
-          el('th', { class: 'col-key', text: spec.statLabel }),
-          el('th', { class: 'col-key', text: 'Z_E' }),
+          el('th', { class: igCls, text: 'cluster k_E' }),
+          el('th', { class: 'col-key', text: 'p(FWE-corr)' }),
+          el('th', { class: igCls, text: 'q(FDR-corr)' }),
+          el('th', { class: 'col-key', text: spec.label }),
+          el('th', { class: 'col-key', text: '(Z_E)' }),
           el('th', { text: 'p(unc)' }),
-          el('th', { class: 'is-left col-key', text: 'x,y,z (mm)' })
+          el('th', { class: 'is-left col-key', text: 'x,y,z {mm}' })
         ])
       ]));
       var tb = el('tbody');
@@ -1507,11 +1603,11 @@
         var tr = el('tr', {
           class: 'is-row' + (idx === selectedIdx ? ' is-selected' : '') + (pk.peak ? '' : ' is-subpeak')
         }, [
-          el('td', { class: igCls, text: pk.peak ? String(pk.r * 9) : '' }),
+          el('td', { class: igCls, text: pk.peak ? String(pk.k) : '' }),
           el('td', { style: pk.pFwe < 0.05 ? 'color:var(--s-c-verm);font-weight:600;' : '', text: fmtP(pk.pFwe) }),
-          el('td', { class: igCls, text: fmtP(Math.min(0.99, pk.pFwe * 0.6)) }),
+          el('td', { class: igCls, text: fmtP(clamp(pk.pFwe * 0.6, 0, 0.99)) }),
           el('td', { text: fmt(pk.stat, 2) }),
-          el('td', { text: fmt(pk.z, 2) }),
+          el('td', { text: pk.z > 7.9 ? 'Inf' : fmt(pk.z, 2) }),
           el('td', { text: fmtP(pk.pUnc) }),
           el('td', { class: 'is-left', style: pk.peak ? 'font-weight:600;' : '', text: pk.xyz.join('  ') })
         ]);
@@ -1521,8 +1617,22 @@
       tbl.appendChild(tb);
       tableWrap.innerHTML = '';
       tableWrap.appendChild(tbl);
+      footNote.textContent = 'Degrees of freedom = ' + (spec.stat === 'T' ? '[1, ' + DF + ']' : '[' + spec.rows.length + ', ' + DF + ']') +
+        '  \u00B7  p(FWE) < 0.05 needs Z \u2265 ' + fmt(Z_FWE, 2) + ' in this example';
 
-      matlab.setLines(spec.code.split('\n').map(function (ln) { return { text: ln, tag: 'con' }; }), flashTag);
+      var kind = spec.stat === 'T' ? 'tcon' : 'fcon';
+      var cl = [
+        { text: '% Run in your first-level results folder. This adds the contrast to SPM.mat exactly as', tag: 'init' },
+        { text: '% the Contrast Manager does (it becomes the next con_/spmT_ or ess_/spmF_ image).', tag: 'init' }
+      ];
+      (spec.pre || []).forEach(function (ln) { cl.push({ text: ln, tag: 'con' }); });
+      cl.push({ text: 'matlabbatch = {};', tag: 'init' });
+      cl.push({ text: "matlabbatch{1}.spm.stats.con.spmmat = {fullfile(pwd, 'SPM.mat')};", tag: 'init' });
+      cl.push({ text: "matlabbatch{1}.spm.stats.con.consess{1}." + kind + ".name    = '" + spec.name.replace(/^[TF]: /, '').replace('−', '-') + "';", tag: 'con' });
+      cl.push({ text: 'matlabbatch{1}.spm.stats.con.consess{1}.' + kind + '.weights = ' + spec.weights + ';', tag: 'con' });
+      cl.push({ text: "spm_jobman('run', matlabbatch);", tag: 'con' });
+      cl.push({ text: '% Then press Results, choose SPM.mat and pick the new contrast to see its table.', tag: 'con' });
+      matlab.setLines(cl, flashTag);
     }
 
     root.appendChild(header);
@@ -1630,11 +1740,11 @@
     var callout = el('div', { class: 'stats-callout' }, [
       el('span', { class: 'stats-callout-label', text: 'Try this' }),
       el('p', {
-        html: 'Push <strong>Between-subject SD</strong> up to <code>3.5</code>: the proper <strong>2nd-Level (Random-Effects)</strong> test rightly loses significance because people vary wildly, whereas the naive <strong>Fixed-Effects</strong> test (pooling all scans into one 1st-level GLM) stays misleadingly huge!'
+        html: 'Set <strong>True effect size</strong> to <code>1.0</code> and push <strong>Between-subject SD</strong> up to <code>3.5</code>: the proper <strong>2nd-level (random-effects)</strong> test rightly loses significance because people differ so much, whereas the naive <strong>fixed-effects</strong> t (pooling everyone\'s scans into one 1st-level GLM, so only scan-to-scan noise counts) stays misleadingly huge. The fixed-effects value is a rough illustration, not a real analysis.'
       })
     ]);
 
-    var matlab = createMatlabBox('Live MATLAB — Second-level group GLM on con_0001.nii values');
+    var matlab = createMatlabBox('Live MATLAB / SPM — Second-level GLM on the values plotted above');
 
     function render(flashTag) {
       var groups = [];
@@ -1765,25 +1875,42 @@
         svgGrp.appendChild(gl);
       }
 
-      var codeLines;
+      // Code that reproduces the numbers above from the plotted values (rounded to 2 decimals)
+      var vals = y.map(function (v) { return fmt(v, 2); });
+      var valLines = [];
+      for (var vi = 0; vi < vals.length; vi += 10) valLines.push(vals.slice(vi, vi + 10).join(' '));
+      var codeLines = [{ text: '% One value per participant from their con_0001.nii at one voxel (the dots above)', tag: 'init' }];
+      valLines.forEach(function (ln, li) {
+        codeLines.push({
+          text: (li === 0 ? 'con_vals = [' : '            ') + ln + (li === valLines.length - 1 ? "]';" : ' ...'),
+          tag: 'cohort'
+        });
+      });
+      codeLines.push({ text: 'N = numel(con_vals);', tag: 'n' });
+      var nG = gNames.length;
       if (design === 'onesample') {
-        codeLines = [
-          { text: 'X2   = ones(' + nSubj + ', 1);                        % One-sample t-test design', tag: 'design' },
-          { text: 'beta = X2 \\ con_vals;                       % Group mean = ' + fmt(fit.beta[0], 2), tag: 'eff' },
-          { text: 't    = mean(con_vals) / (std(con_vals)/sqrt(' + nSubj + '));  % ' + statStr + ', p = ' + fmtP(pValNum), tag: 'sd' }
-        ];
-      } else if (design === 'twosample') {
-        codeLines = [
-          { text: 'X2 = [ones(' + Math.floor(nSubj/2) + ',1) zeros(' + Math.floor(nSubj/2) + ',1); zeros(' + (nSubj-Math.floor(nSubj/2)) + ',1) ones(' + (nSubj-Math.floor(nSubj/2)) + ',1)];', tag: 'design' },
-          { text: 'c  = [1 -1];                                % Controls > Patients', tag: 'eff' },
-          { text: '[p, t] = t_stat(con_vals, X2, c);           % ' + statStr + ', p = ' + fmtP(pValNum), tag: 'sd' }
-        ];
+        codeLines.push({ text: 'X2 = ones(N, 1);                               % one-sample t-test: a single column of ones', tag: 'design' });
       } else {
-        codeLines = [
-          { text: '% 3-group One-way ANOVA design matrix X2 (' + nSubj + 'x3)', tag: 'design' },
-          { text: 'C = [1 -1 0; 0 1 -1];                       % Any difference among groups', tag: 'eff' },
-          { text: '[p, F] = F_stat(con_vals, X2, C);           % ' + statStr + ', p = ' + fmtP(pValNum), tag: 'sd' }
-        ];
+        var sizes = [];
+        for (var gi = 0; gi < nG; gi++) sizes.push(groups.filter(function (g) { return g === gi; }).length);
+        codeLines.push({ text: 'group = [' + sizes.map(function (n, gi) { return (gi + 1) + '*ones(' + n + ',1)'; }).join('; ') + '];   % ' + gNames.join(', '), tag: 'design' });
+        codeLines.push({ text: 'X2 = double(' + (nG === 2 ? '[group==1, group==2]' : '[group==1, group==2, group==3]') + ');    % one indicator column (1s and 0s) per group', tag: 'design' });
+      }
+      if (design !== 'anova') {
+        codeLines.push({ text: 'c    = ' + (design === 'onesample' ? '1;                                    % is the group mean above 0?' : '[1 -1];                               % Controls > Patients'), tag: 'design' });
+        codeLines.push({ text: 'beta = X2 \\ con_vals                          % group mean(s)', tag: 'eff' });
+        codeLines.push({ text: 'r    = con_vals - X2*beta;                     % differences between people', tag: 'sd' });
+        codeLines.push({ text: 'df   = N - rank(X2);', tag: 'sd' });
+        codeLines.push({ text: 'v    = sum(r.^2) / df;                         % between-subject variance', tag: 'sd' });
+        codeLines.push({ text: "t    = (c*beta) / sqrt(v * (c*pinv(X2'*X2)*c'))  % " + statStr, tag: 'sd' });
+        codeLines.push({ text: 'p    = 1 - spm_Tcdf(t, df)                     % p = ' + fmtP(pValNum), tag: 'sd' });
+      } else {
+        codeLines.push({ text: 'X0   = ones(N, 1);                             % simpler model: one mean for everybody', tag: 'design' });
+        codeLines.push({ text: 'rss  = sum((con_vals - X2*(X2\\con_vals)).^2);  % misfit with a separate mean per group', tag: 'sd' });
+        codeLines.push({ text: 'rss0 = sum((con_vals - X0*(X0\\con_vals)).^2);  % misfit with one common mean', tag: 'sd' });
+        codeLines.push({ text: 'df1  = rank(X2) - rank(X0);   df2 = N - rank(X2);', tag: 'sd' });
+        codeLines.push({ text: 'F    = ((rss0 - rss)/df1) / (rss/df2)          % ' + statStr, tag: 'sd' });
+        codeLines.push({ text: 'p    = 1 - spm_Fcdf(F, df1, df2)               % p = ' + fmtP(pValNum), tag: 'sd' });
       }
       matlab.setLines(codeLines, flashTag);
     }
