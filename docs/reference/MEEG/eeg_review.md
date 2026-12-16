@@ -21,9 +21,6 @@ There are several ways to open a dataset in the reviewing tool:
   selects the tab shown first: 1 to 5 for the channel tabs (EEG, MEG,
   MPLANAR, MCOMB, OTHER), 6 for `info` (the default) and 7 for `source`.
 
-Many SPM functions (conversion, `Prepare`, the source reconstruction GUI)
-also open their result in the reviewing tool. The tool needs MATLAB
-R2021b or later.
 
 The tool runs in the SPM Graphics window. Opening another dataset
 replaces the one shown. If the dataset shown has unsaved changes, you are
@@ -71,10 +68,9 @@ The info tab opens by default. Its top part summarises the dataset: file
 name, type (continuous, single trial, evoked or grand mean), number of
 samples and duration, and sampling frequency. Below are four sub-tabs.
 
-<figure markdown>
-  ![The history sub-tab of the info tab](../../assets/figures/manual/meeg/review/review_info_history.png){ width="600" }
-  <figcaption>The info tab of a continuous EEG dataset, with the history sub-tab.</figcaption>
-</figure>
+![The history sub-tab of the info tab](../../assets/figures/manual/meeg/review/review_info_history.png)
+
+*The info tab of a continuous EEG dataset, with the history sub-tab.*
 
 ### channels
 
@@ -88,15 +84,13 @@ the canonical cortex and scalp. When the dataset has a coregistration
 (from source reconstruction), the coregistered positions are shown,
 otherwise the positions stored in the dataset.
 
-<figure markdown>
-  ![The channels sub-tab](../../assets/figures/manual/meeg/review/review_info_channels.png){ width="600" }
-  <figcaption>The channels table.</figcaption>
-</figure>
+![The channels sub-tab](../../assets/figures/manual/meeg/review/review_info_channels.png)
 
-<figure markdown>
-  ![Sensor positions on the canonical meshes](../../assets/figures/manual/meeg/review/review_sensors.png){ width="500" }
-  <figcaption>Coregistered EEG sensor positions, shown by "show sensors 3D positions". The sliders set the transparency of the meshes.</figcaption>
-</figure>
+*The channels table.*
+
+![Sensor positions on the canonical meshes](../../assets/figures/manual/meeg/review/review_sensors.png)
+
+*Coregistered EEG sensor positions, shown by "show sensors 3D positions". The sliders set the transparency of the meshes.*
 
 ### trials
 
@@ -115,10 +109,9 @@ right-click the table and choose **Show this event in the channel tab**
 data). The tool switches to the channel tab you used last and centres the
 time window on the event, or shows the trial.
 
-<figure markdown>
-  ![The trials sub-tab for continuous data](../../assets/figures/manual/meeg/review/review_info_events.png){ width="600" }
-  <figcaption>The events of a continuous dataset in the trials sub-tab.</figcaption>
-</figure>
+![The trials sub-tab for continuous data](../../assets/figures/manual/meeg/review/review_info_events.png)
+
+*The events of a continuous dataset in the trials sub-tab.*
 
 ### Exporting and importing BIDS files
 
@@ -142,10 +135,9 @@ window, Hanning window, frequency band, number of temporal modes, percent
 variance explained and log model evidence. The label can be edited (press
 **update** to apply).
 
-<figure markdown>
-  ![The inv sub-tab](../../assets/figures/manual/meeg/review/review_info_inv.png){ width="600" }
-  <figcaption>Two source reconstructions of the same data in the inv sub-tab.</figcaption>
-</figure>
+![The inv sub-tab](../../assets/figures/manual/meeg/review/review_info_inv.png)
+
+*Two source reconstructions of the same data in the inv sub-tab.*
 
 ### history
 
@@ -161,17 +153,15 @@ series. It is the only display for continuous data. For epoched data you
 can switch between this display and the scalp display (see below) with
 the **standard** and **scalp** buttons at the top.
 
-<figure markdown>
-  ![Continuous EEG in the standard display](../../assets/figures/manual/meeg/review/review_continuous.png){ width="600" }
-  <figcaption>Continuous EEG in the standard display. The coloured vertical lines are events, the red band is a bad segment.</figcaption>
-</figure>
+![Continuous EEG in the standard display](../../assets/figures/manual/meeg/review/review_continuous.png)
+
+*Continuous EEG in the standard display. The coloured vertical lines are events, the red band is a bad segment.*
 
 ### Buttons
 
-<figure markdown>
-  ![Buttons for continuous data](../../assets/figures/manual/meeg/review/review_toolbar_continuous.png)
-  <figcaption>The buttons of the standard display for continuous data.</figcaption>
-</figure>
+![Buttons for continuous data](../../assets/figures/manual/meeg/review/review_toolbar_continuous.png)
+
+*The buttons of the standard display for continuous data.*
 
 From left to right, the buttons for continuous data are:
 
@@ -184,10 +174,9 @@ From left to right, the buttons for continuous data are:
 | 7, 8 | Go to the next or to the previous event. |
 | 9 | Add an event (click its time in the traces). Right-click the button to choose between adding an event and marking a bad segment. |
 
-<figure markdown>
-  ![Buttons for epoched data](../../assets/figures/manual/meeg/review/review_toolbar_epoched.png)
-  <figcaption>The buttons of the standard display for single-trial data.</figcaption>
-</figure>
+![Buttons for epoched data](../../assets/figures/manual/meeg/review/review_toolbar_epoched.png)
+
+*The buttons of the standard display for single-trial data.*
 
 For epoched data, buttons 1 to 6 are the same. They are followed by the
 **standard** and **scalp** display buttons, the list of trials, and (for
@@ -214,10 +203,9 @@ The keyboard and mouse wheel also work in the standard display:
 For epoched data, choose the trial to show in the list of trials at the
 top of the window. Trials marked bad are labelled `(bad)` in the list.
 
-<figure markdown>
-  ![Single-trial MEG in the standard display](../../assets/figures/manual/meeg/review/review_epoched.png){ width="600" }
-  <figcaption>A single trial of MEG data, marked bad.</figcaption>
-</figure>
+![Single-trial MEG in the standard display](../../assets/figures/manual/meeg/review/review_epoched.png)
+
+*A single trial of MEG data, marked bad.*
 
 ### Channel menu
 
@@ -244,10 +232,9 @@ The display filter and montage change only what is drawn, never the
 dataset. To filter or re-reference the data themselves, use the
 preprocessing functions.
 
-<figure markdown>
-  ![The same data with a display filter and average reference](../../assets/figures/manual/meeg/review/review_continuous_filter.png){ width="600" }
-  <figcaption>The data of the previous figure with a 30 Hz low-pass display filter and an average reference.</figcaption>
-</figure>
+![The same data with a display filter and average reference](../../assets/figures/manual/meeg/review/review_continuous_filter.png)
+
+*The data of the previous figure with a 30 Hz low-pass display filter and an average reference.*
 
 ### Events and bad segments (continuous data)
 
@@ -280,15 +267,13 @@ time of the map to the time clicked, so you can follow the topography of
 a feature by clicking on it. Bad channels are left out of the map. This
 needs 2D channel positions (see `Prepare`).
 
-<figure markdown>
-  ![The time of the scalp map in the traces](../../assets/figures/manual/meeg/review/review_topography_link.png){ width="600" }
-  <figcaption>An averaged EEG response (mismatch negativity data) with the time of the scalp map marked at 100 ms.</figcaption>
-</figure>
+![The time of the scalp map in the traces](../../assets/figures/manual/meeg/review/review_topography_link.png)
 
-<figure markdown>
-  ![Scalp map](../../assets/figures/manual/meeg/review/review_topography.png){ width="500" }
-  <figcaption>The scalp map at 100 ms.</figcaption>
-</figure>
+*An averaged EEG response (mismatch negativity data) with the time of the scalp map marked at 100 ms.*
+
+![Scalp map](../../assets/figures/manual/meeg/review/review_topography.png)
+
+*The scalp map at 100 ms.*
 
 ## Channel tabs: the scalp display
 
@@ -307,10 +292,9 @@ display.
 For time-frequency data, the scalp display is the only display, and each
 channel shows a time-frequency image of the trial shown.
 
-<figure markdown>
-  ![Two conditions overlaid in the scalp display](../../assets/figures/manual/meeg/review/review_scalp_eeg.png){ width="600" }
-  <figcaption>The two conditions of the mismatch negativity data overlaid in the scalp display.</figcaption>
-</figure>
+![Two conditions overlaid in the scalp display](../../assets/figures/manual/meeg/review/review_scalp_eeg.png)
+
+*The two conditions of the mismatch negativity data overlaid in the scalp display.*
 
 ## Extra plots
 
@@ -324,17 +308,15 @@ window) of each channel, on a log scale. Channels with unusual spectra,
 such as noisy or flat ones, stand out. Click a line to mark the channel
 bad or good; bad channels are drawn dotted.
 
-<figure markdown>
-  ![Power spectrum](../../assets/figures/manual/meeg/review/review_spectrum.png){ width="500" }
-  <figcaption>Power spectrum of 10 s of continuous EEG.</figcaption>
-</figure>
+![Power spectrum](../../assets/figures/manual/meeg/review/review_spectrum.png)
+
+*Power spectrum of 10 s of continuous EEG.*
 
 **Butterfly plot of the data shown** overlays the channels of the tab.
 
-<figure markdown>
-  ![Butterfly plot](../../assets/figures/manual/meeg/review/review_butterfly.png){ width="500" }
-  <figcaption>Butterfly plot of an averaged EEG response.</figcaption>
-</figure>
+![Butterfly plot](../../assets/figures/manual/meeg/review/review_butterfly.png)
+
+*Butterfly plot of an averaged EEG response.*
 
 **Trial summary (variance, range, kurtosis)**, for single-trial data,
 shows an image of the measure chosen (with the menu at the bottom right)
@@ -343,20 +325,18 @@ trial (right). Click a bar to mark the channel or trial bad or good; bad
 ones are drawn grey. This is a quick way to find outlying trials and
 channels.
 
-<figure markdown>
-  ![Trial summary](../../assets/figures/manual/meeg/review/review_trial_summary.png){ width="500" }
-  <figcaption>Variance of each trial and channel of single-trial MEG data.</figcaption>
-</figure>
+![Trial summary](../../assets/figures/manual/meeg/review/review_trial_summary.png)
+
+*Variance of each trial and channel of single-trial MEG data.*
 
 **ERP image of this channel**, for single-trial data, shows all the trials
 of the channel right-clicked as an image, one row per trial. Bad trials
 are marked with a cross on the right. Click a row to mark that trial bad
 or good.
 
-<figure markdown>
-  ![ERP image](../../assets/figures/manual/meeg/review/review_erp_image.png){ width="500" }
-  <figcaption>ERP image of one MEG channel. The crosses mark bad trials.</figcaption>
-</figure>
+![ERP image](../../assets/figures/manual/meeg/review/review_erp_image.png)
+
+*ERP image of one MEG channel. The crosses mark bad trials.*
 
 ## The source tab
 
@@ -365,10 +345,9 @@ dataset (including those of imaging DCM, but not equivalent current
 dipole fits), one sub-tab per reconstruction, labelled with its comment.
 Choose the trial (condition) to show in the list at the top.
 
-<figure markdown>
-  ![The source tab](../../assets/figures/manual/meeg/review/review_source.png){ width="600" }
-  <figcaption>The source tab with two reconstructions (MSP and minimum norm) of the mismatch negativity data.</figcaption>
-</figure>
+![The source tab](../../assets/figures/manual/meeg/review/review_source.png)
+
+*The source tab with two reconstructions (MSP and minimum norm) of the mismatch negativity data.*
 
 - The top part renders the reconstructed activity on the cortical mesh
   used. The slider below the mesh moves through peri-stimulus time. The
