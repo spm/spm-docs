@@ -227,6 +227,7 @@ nav:
     - 'M/EEG':
       - 'Getting started':              'reference/MEEG/index.md'
       - 'M/EEG preprocessing':          'reference/MEEG/eeg_preprocessing.md'
+      - 'Reviewing data':               'reference/MEEG/eeg_review.md'
       - 'Sensor-level analysis':        'reference/MEEG/eeg_sensoranalysis.md'
       - 'Source imaging':               'reference/MEEG/eeg_imaging.md'
       - 'DCM for evoked responses':     'reference/MEEG/eeg_DCM.md'

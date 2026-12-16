@@ -1324,144 +1324,14 @@ marked as bad and then removed using this function.
 
 ## Displaying data with SPM M/EEG <span class="smallcaps">Review</span>
 
-This tool can be called from the main SPM GUI under "Display"
-$\rightarrow$ M/EEG.
+The SPM M/EEG <span class="smallcaps">Review</span> tool displays the
+data, events, trials and source reconstructions of a dataset, and lets
+you mark bad channels, trials and segments and edit the information
+stored with the data. It can be called from the main SPM GUI under
+"Display" $\rightarrow$ M/EEG, or with `spm_eeg_review(D)`. It is
+described in [Reviewing M/EEG data](eeg_review.md).
 
-SPM M/EEG <span class="smallcaps">Review</span> is meant to provide the
-user with basic visualization (data and source reconstruction) and
-reviewing (e.g. trial and sensor good/bad status) tools.
-
-When called, SPM M/EEG <span class="smallcaps">Review</span> displays in
-the SPM graphics window information about the SPM data file which is
-displayed (only for MATLAB versions $\geq$ 7.4).
-
-SPM M/EEG <span class="smallcaps">Review</span> uses tabs to easily
-access different fields in the SPM data file structure (see relevant SPM
-manual section for SPM EEG data format). The main tabs system, at the
-top of the graphics windows, offers the following alternatives:
-
-- **EEG** displays EEG type data (if any). These are the data associated
-  with "EEG" sensors. The content of this tab is described below, as
-  well as the "MEG" and "OTHER" tabs.
-
-- **MEG** displays MEG type data (if any).
-
-- **MPLANAR** displays MEG data from planar gradiometers (if any).
-
-- **MCOMB** displays RMS MEG data from combined planar gradiometers (if
-  any).
-
-- **OTHER** displays any other type of data (e.g. HEOG, VEOG, etc).
-
-- **info** (active tab by default): displays basic information about the
-  data file. This tab contains three further sub-tabs[^4]: "channels",
-  "trials" and "inv" (the latter shows source reconstructions
-  parameters, if any). Some of this info can be changed by the user
-  (e.g. sensor/trial[^5] type, label and status, etc) by editing the
-  table. The changes become effective when clicking on "update". They
-  are actually saved in the data file when clicking on "SAVE".
-
-- **source** displays source reconstructions (if any). See below (2-
-  source reconstructions visualization).
-
-In addition, the user can call the SPM
-<span class="smallcaps">Prepare</span> routine [^6] or save any
-modification in the data file using the top-right buttons "Prepare SPM
-file" and "SAVE".
-
-### Data visualization
-
-The graphics window of SPM <span class="smallcaps">Review</span> offers
-two modes of data visualization: "scalp" and "standard" (default). For
-continuous (non-epoched) data, only "standard" mode is enabled. For
-time-frequency data, only "scalp" mode is enabled. For any other type of
-data, the user can switch to any of these modes using the standard/scalp
-radio button. These two modes are described below:
-
-- **standard** channels are displayed vertically, within the same axes.
-  A channel uicontextmenu can be accessed by right clicking on any time
-  series (e.g. for changing the channel good/bad status). An additional
-  axis (bottom right) provides the user with the temporal and horizontal
-  scale of the displayed data). The size of the plotted time window can
-  be changed using the top left buttons 1 and 2. User can scroll through
-  the data using the temporal slider, at the bottom of the graphics
-  window. A global display scaling factor can be changed using the top
-  buttons 3 and 4. Zooming within the data is done by clicking on
-  button 5. Clicking on button 6 displays a 2D scalp projection of the
-  data.
-
-  When displaying epoched data, the user can select the trial within the
-  list of accessible trials (top right of the window). It is also
-  possible to switch the status of trials (good/bad) by clicking on
-  button 10.
-
-  When displaying continuous data, SPM M/EEG
-  <span class="smallcaps">Review</span> allows the user to manage events
-  and selections. After having clicked on button 7, the user is asked to
-  add a new event in the data file, by specifying its temporal bounds
-  (two mouse clicks within the display axes). Basic properties of any
-  events can be accessed either in the "info" table, or by
-  right-clicking on the event marker (vertical line or patch
-  superimposed on the displayed data). This gives access to the event
-  uicontextmenu (e.g. for changing the event label). Buttons 8 and 9
-  allow the user to scroll through the data from marker to marker
-  (backward and forward in time).
-
-- **scalp** channels are displayed vertically, within the same axes. A
-  channel uicontextmenu can be accessed by right clicking on any time
-  series (e.g. for changing the channel good/bad status). An additional
-  axis (bottom right) provides the user with the temporal and horizontal
-  scale of the displayed data). The size of the plotted time window can
-  be changed using the top left buttons 1 and 2. User can scroll through
-  the data using the temporal slider, at the bottom of the graphics
-  window. A global display scaling factor can be changed using the top
-  buttons 3 and 4. Zooming within the data is done by clicking on
-  button 5. Clicking on button 6 displays a 2D scalp projection of the
-  data.
-
-  When displaying epoched data, the user can select the trial within the
-  list of accessible trials (top right of the window). It is also
-  possible to switch the status of trials (good/bad) by clicking on
-  button 10.
-
-### Source reconstructions visualization
-
-SPM M/EEG <span class="smallcaps">Review</span> makes use of sub tabs
-for any source reconstruction that has been stored in the data file[^7].
-Since these reconstructions are associated with epoched data, the user
-can choose the trial he/she wants to display using the list of
-accessible events (top of the main tab). Each sub tab has a label given
-by the corresponding source reconstruction comment which is specified by
-the user when source reconstructing the data (see relevant section in
-the SPM manual). The bottom-left part of each sub tab displays basic
-infos about the source reconstruction (date, number of included dipoles,
-number of temporal modes, etc). The top part of the window displays a
-rendering of the reconstruction on the cortical surface that has been
-used. User can scroll through peri-stimulus time by using the temporal
-slider below the rendered surface. Other sliders allow the user to (i)
-change the transparency of the surface (left slider) and (ii) threshold
-the colormap (right sliders). In the center, a butterfly plot of the
-reconstructed intensity of cortical source activity over peri-stimulus
-time is displayed. If the data file contains more than one source
-reconstruction, the bottom-right part of the window displays a bar graph
-of the model evidences of each source reconstruction. This provides the
-user with a *visual* Bayesian model comparison tool[^8]. SPM M/EEG
-<span class="smallcaps">Review</span> allows quick and easy switching
-between different models and trials, for a visual comparison of cortical
-source activities.
-
-<figure>
-<div class="center">
-<img src="../../../assets/figures/manual/meeg/eeg_review_buttons.png" style="width:100mm" />
-</div>
-<figcaption><em>SPM M/EEG <span class="smallcaps">Review</span> buttons
-legend 1-2: increase/decrease width of plotted time window, 3-4:
-increase/decrease global scaling display factor, 5: zoom in, 7: add
-event, 8-9: scroll backward/forward data from marker to marker, 10:
-declare event as good/bad</em></figcaption>
-</figure>
-
-### Script generation
+## Script generation
 
 Another way of batching jobs is by using scripts, written in MATLAB .
 You can generate these scripts automatically. To do this, you first have
@@ -1504,25 +1374,5 @@ from the SPM webpage ([^9]).
 [^2]: fileio: <http://fieldtrip.fcdonders.nl/dataformat>
 
 [^3]: FieldTrip: <http://fieldtrip.fcdonders.nl/>
-
-[^4]: Users can also check sensor coregistration when clicking on
-    "sensor positions".
-
-[^5]: Sensor/trial status (good/bad) can also be changed under the
-    EEG/MEG/OTHER tabs, when visualizing trials (sensor: right-click
-    uicontextmenu ; trials: button 10).
-
-[^6]: This is part of the SPM EEG preprocessing tools. It mainly
-    concerns the coregistration of the sensors onto the normalized SPM
-    space. See relevant section in the SPM manual.
-
-[^7]: This concerns any distributed source reconstruction, i.e. also
-    includes imaging DCM analyses, but not ECD reconstructions (so far).
-
-[^8]: Remember that model evidences $p(y|m)$ can only be compared for
-    the same data. Therefore, if the source reconstructions have
-    different time windows, filters, number of temporal modes, etc., the
-    comparison does not hold. This is why basic information (bottom-left
-    part of the window) has to be recalled when comparing models.
 
 [^9]: <http://www.fil.ion.ucl.ac.uk/spm/data/eeg_mmn/>
