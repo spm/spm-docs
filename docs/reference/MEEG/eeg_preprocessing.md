@@ -1,20 +1,21 @@
-# EEG/MEG preprocessing -- Reference <span id="Chap:eeg:preprocessing" label="Chap:eeg:preprocessing"></span>
+# EEG/MEG preprocessing -- Reference
 
-In this chapter we will describe the function and syntax of all SPM/MEEG
-preprocessing and display functions. This will be the most detailed
-description of the functions in this manual. Our goal is to provide a
-comprehensive description of how the software can be used to preprocess
-M/EEG data up to the point where one would use one of the source
-reconstruction techniques or statistical analysis of M/EEG channel data.
+This page describes the SPM M/EEG preprocessing functions: what each of
+them does, the options available in its batch interface and the name of
+the low-level function that does the work. It covers the steps from
+conversion of the raw data up to the point where one would use source
+reconstruction or statistical analysis of M/EEG channel data.
 
 These functions can be called either from the MATLAB command line and
 scripts, or via the batch input system. The batch input system is
-designed for repetitive analyses of data (eg. from multiple subjects) .
+designed for repetitive analyses of data (e.g. from multiple subjects).
 Once the user becomes familiar with the batch tools necessary for their
 analysis it is very easy to chain them using batch dependencies and run
 them as one pipeline. The principles of using the batch tool are
-described in <a href="#Chap:batch:tutorial" data-reference-type="ref"
-data-reference="Chap:batch:tutorial">[Chap:batch:tutorial]</a>. The
+described in the [batch interface](../../manual/batch/batch.md) chapter,
+and every M/EEG batch module has its own page in the
+[batch reference](../docs/index.md) (for instance
+[Epoching](../docs/spm.meeg.preproc.epoch.md)). The
 command line facilities are very useful for writing scripts, or using
 SPM's history-to-script functionality to generate scripts automatically.
 
@@ -28,13 +29,22 @@ an obligatory argument is missing, this will cause an error.
 Below we will describe the parameters available in the batch tool and
 the names of the corresponding low-level SPM functions. The interface
 for calling these functions from a script is described in function
-headers.  
-  
+headers.
+
 We will go through the conversion of the data, specifics of the M/EEG
 format in SPM, how to properly enter additional information about the
-channels, how to call FieldTrip-functions from SPM, a complete reference
-of all methods and functions, how to use the display, and finally how to
-script and batch the preprocessing.
+channels, how to call FieldTrip functions from SPM, a reference of the
+`meeg` object methods and the preprocessing functions, and finally how to
+generate scripts from the processing history. Displaying the data is
+described on a separate page, [Reviewing M/EEG data](eeg_review.md).
+
+Most of the functions described here are available from the drop-down
+menus in the M/EEG part of the main SPM window (start SPM with
+`spm eeg`), shown below. The batch tool (the `Batch` button) gives access
+to the same functions and to a few more that have no menu entry, under
+"SPM" → "M/EEG".
+
+![The M/EEG part of the SPM main window](../../assets/figures/manual/meeg/preprocessing/spm_menu_eeg.png)
 
 ## Conversion of data
 
@@ -43,18 +53,17 @@ machine-dependent format to a MATLAB-based, common SPM format. This
 format stores the data in a `*.dat` file and all other information in a
 `*.mat` file. The `*.mat` file contains the data structure `D` and the
 `*.dat` is the M/EEG data. The conversion facility of SPM is based on
-the "fileio" toolbox[^1], which is shared between SPM, FieldTrip and
-EEGLAB toolboxes and jointly developed by the users of these toolboxes.
+the "fileio" module of FieldTrip[^1], which is shared between SPM,
+FieldTrip and EEGLAB and jointly developed by the users of these toolboxes.
 At the moment most common EEG and MEG data formats are supported. For
 some cases, it might be necessary to install additional MATLAB
 toolboxes. In this case an error message will be displayed with a link
 where the appropriate toolbox can be downloaded. If your data format is
 not recognized by "fileio", you can extend the "fileio" toolbox and
-contribute your code to us. See "fileio" page for details.
+contribute your code to FieldTrip. See the "fileio" page for details.
 
-After selecting on the <span class="smallcaps">Convert</span> from the
-<span class="smallcaps">Convert</span> dropdown menu of the M/EEG GUI
-you will be asked ("Define settings?") to choose whether to define some
+After selecting `Convert` from the `Convert` drop-down menu of the
+M/EEG GUI you will be asked ("Define settings?") to choose whether to define some
 settings for the conversion or "just read". The latter option was
 introduced to enable a simple and convenient conversion of the data with
 no questions asked. The resulting SPM M/EEG data file can then be
@@ -62,7 +71,7 @@ explored with SPM's reviewing tool to determine the appropriate
 conversion parameters for the future. If the "just read" option is
 chosen, SPM will try to convert the whole dataset preserving as much
 data as possible. The other option - "yes" - opens the batch tool for
-conversion
+conversion.
 
 In either case you will need to select the file to be converted. As a
 rule of thumb, if the dataset consists of several files, the file
@@ -104,7 +113,7 @@ The other options in the conversion batch are as follows:
   name can be given whereas in other preprocessing tools the user can
   only define a prefix to be appended to the existing name (this
   limitation can be circumvented using the 'Copy' tool). By default SPM
-  will append `’spmeeg_` prefix to the raw data file name.
+  will add the `spmeeg_` prefix to the raw data file name.
 
 - Event padding - usually when epoching at conversion only events
   occurring within trials are included with the trials. This option
@@ -143,7 +152,7 @@ workspace. Then you have two options depending on whether you would be
 willing to use a MATLAB script or want to only use the GUI.
 
 'Prepare' interface in SPM has an option to convert a variable in the
-MATLAB workspace to SPM format. Only a few question will be asked to
+MATLAB workspace to SPM format. Only a few questions will be asked to
 determine the dimensions of the data and the time axis. The other
 information (e.g. channel labels) can be provided via the SPM reviewing
 tool.
@@ -171,30 +180,26 @@ If your data only has one trial (e.g. it is already an average or it is
 raw continuous data) you should only have one cell in `.trial` and
 `.time` fields of the raw struct.
 
-An example script for converting LFP data can be found under
-`man`$\backslash$`examplel_scripts`$\backslash$`spm_eeg_convert_arbitrary_data.m`.
+An example script for converting LFP data can be found in the SPM
+directory under `man/example_scripts/spm_eeg_convert_arbitrary_data.m`.
 
 As some of third party toolboxes whose format SPM can convert also
 support converting arbitrary data via GUI (e.g. EEGLAB), it is also
-possible to use one these toolboxes first to build a dataset and then
+possible to use one of these toolboxes first to build a dataset and then
 convert it to SPM.
 
 ## The M/EEG SPM format
 
-SPM8 introduced major changes to the initial implementation of M/EEG
-analyses in SPM5. The main change was a different data format that used
-an object to ensure internal consistency and integrity of the data
-structures and provide a consistent interface to the functions using
-M/EEG data. The use of the object substantially improved the stability
-and robustness of SPM code. The changes in data format and object
-details from SPM8 to SPM12 were relatively minor. The aims of those
-changes were to rationalise the internal data structures and object
-methods to remove some 'historical' design mistakes and inconsistencies.
+SPM represents M/EEG datasets as MATLAB objects of class `meeg`. The
+object ensures internal consistency and integrity of the data structures
+and provides a consistent interface to all the functions using M/EEG
+data. (This design was introduced in SPM8, replacing the simpler
+format of SPM5, and has changed little since.)
 
 SPM M/EEG format consists of two files: header file with extension .mat
 and data file with extension .dat. The header is saved in the mat file
 as a struct called 'D'. Description of the struct fields can be found in
-the header of meeg.m . When a dataset is loaded into memory by SPM using
+the header of `@meeg/meeg.m`. When a dataset is loaded into memory by SPM using
 the `spm_eeg_load` function (see below) the header is converted to @meeg
 object and the data are linked to the object using memory mapping so
 they are not actually kept in memory unnecessarily. The object can only
@@ -203,7 +208,7 @@ makes it very hard to introduce any inconsistency into SPM M/EEG data.
 Also, using methods simplifies internal book-keeping, which makes it
 much easier to program functions operating on the M/EEG object. SPM
 functions only access the header data via the object interface and we
-strongly encourage the power users to become faimilar with this
+strongly encourage the power users to become familiar with this
 interface and also use it in their own code. Using the object can make
 your code simpler as many operations requiring multiple commands when
 working with the struct directly are already implemented in @meeg
@@ -219,7 +224,7 @@ an error is generated.
 SPM does its best to extract information automatically from the various
 data formats. In some cases it can also supplement the converted dataset
 with information not directly present in the raw data. For instance, SPM
-can recognize common EEG channel setups (extended 1020, Biosemi, EGI)
+can recognize common EEG channel setups (extended 10-20, BioSemi, EGI)
 based on channel labels and assigns 'EEG' channel type and default
 electrode locations for these cases. However, there are data types which
 are either not yet supported in this way or do not contain sufficient
@@ -227,29 +232,29 @@ information for SPM to make the automatic choices. Also the channel
 labels do not always correctly describe the actual electrode locations
 in an experiment. In these cases, further information needs to be
 supplied by the user. Reading and linking this additional information
-with the data was the original purpose of the `Prepare` interface. In
-SPM12 with removal of interactive GUI elements from all preprocessing
-functions some of those elements were added to 'Prepare' so that the
-users will be able to prepare inputs for batch tool using interactive
-GUI. These tools can be found in the 'Batch inputs menu'.
+with the data was the original purpose of the `Prepare` interface. As the
+preprocessing functions themselves have no interactive GUI elements
+(they are configured via the batch tool), 'Prepare' also contains tools
+for preparing inputs for the batch tool interactively. These tools can
+be found in the 'Batch inputs' menu.
 
 'Prepare' interface is accessed by selecting `Prepare` from the
-`Convert` drop-down menu in the GUI. A menu (easily overlooked) will
-appear at the top of SPM's interactive window. The same functionality
-can also be accessed by pressing "Prepare SPM file" in the SPM M/EEG
-reviewing tool. Note that in the latest Mac OS versions the menu can
+`Convert` drop-down menu in the GUI. A menu bar (easily overlooked) will
+appear at the top of SPM's interactive window.
+The same functionality can also be accessed by pressing "Prepare SPM
+file" in the SPM M/EEG reviewing tool. Note that on macOS the menu can
 appear at the top of the screen when clicking on the interactive window
 rather than in the window itself.
 
 In this menu, an SPM M/EEG file can be loaded and saved using the "File"
-submenu. 'Load header' option makes it possible to only load the header
+submenu ("Open" and "Save"). 'Load header' option makes it possible to only load the header
 information from a raw data file without converting any data. This is
 useful to subsequently use this header information (e.g. channel labels)
 for specifying batch inputs. 'Import from workspace' is a basic GUI
 functionality for converting any data to SPM M/EEG format. It will scan
 the workspace for any numeric arrays and list them for the user to
 choose the right one. It will then ask to choose the number of channels
-and trials to correctly identufy the dimensions of the data and also to
+and trials to correctly identify the dimensions of the data and also to
 specify the time axis by providing the sampling rate and time of the
 first sample (in ms). Finally it will ask the user to name the dataset.
 Then the dataset will be created and opened in SPM reviewing tool (see
@@ -258,12 +263,14 @@ supplemented.
 
 The 'Batch inputs' submenu contains tools to interactively specify and
 save some pieces of information that can be then used as inputs to
-different batch tools.  
+different batch tools.
+
 'Channel selection' as the name suggests is for making channel lists. A
 list of all channels in the dataset is shown and the user can select a
 subset of them and save in a mat-file. Channel set selection is
 necessary in many batch tools and choosing a pre-saved list is a
-convenient way of doing it.  
+convenient way of doing it.
+
 'Trial definition' tool makes it possible to interactively define trials
 based on the events in the dataset. You will first need to specify the
 time window (in ms) to be cut around the triggers and the number of
@@ -285,9 +292,17 @@ projector delay). When all conditions are specified, you can choose to
 review a list of epochs and can edit the list by unselecting some of
 them. Note that for such manual tweaking to work you must define trials
 on the same dataset that you will later epoch. You can then save the
-completed trial definition.  
+completed trial definition.
+
+'Load events from BIDS' reads events from a BIDS `*_events.tsv` file
+and either replaces the events in the dataset or adds to them. 'Event
+list' presents the unique event types and values found in the dataset
+and saves the ones you select (type and value pairs) to a mat-file,
+which can be used as input to batch tools that need a list of events
+(for instance artefact detection based on events).
+
 'Montage' menu allows one to specify custom montages. The most generic
-way to do it is via 'Custom montage' option which brings up montage
+way to do it is via 'Custom Montage' option which brings up montage
 editing GUI. On the left hand side, you will find the montage-matrix,
 where each row stands for a new channel. This means the labels in the
 left column describe the new labels. The old labels are on top, that
@@ -313,7 +328,8 @@ Simpler way to specify some common montages is via 'Re-reference' and
 'ROI' options. 'Re-reference' is for rereferencing montage specified by
 choosing one or more (possibly all) channels as reference from the EEG
 channel list. 'ROI' is for averaging across channel groups (e.g.
-reducing the data to 'Frontal channels', 'Occipital channels' etc.).  
+reducing the data to 'Frontal channels', 'Occipital channels' etc.).
+
 In many cases in SPM the order of the conditions in the file is
 important (for instance in 3D source reconstruction and in DCM). The
 'Sort conditions' functionality makes it possible to change the
@@ -326,18 +342,21 @@ the trials by selecting events from a list then the order in which you
 made the selection will be preserved. You can see the present order in a
 file using the `condlist` method (condlist(D)). The specified order can
 be saved in a mat-file and used for batch processing (in batch version
-of 'Prepare', see below).  
+of 'Prepare', see below).
+
 The "Channel types" submenu allows reviewing and changing the channel
 types. Use the "Review" option to examine the presently set channel
-types. During conversion, SPM will make an informed *guess* at the
+types. "Default" resets the types to SPM's guess, "From BIDS" reads them
+from a BIDS `*_channels.tsv` file and "MEGREF=>MEG" changes MEG reference
+sensors to ordinary MEG channels, so that they can be used for analysis. During conversion, SPM will make an informed *guess* at the
 correct channel types but this can sometimes go wrong, especially for
 EEG data. To set a particular channel group to some channel type, select
 this type from the menu. A list of all channels will appear. Select the
 subset whose type you would like to set. `Ctrl` and `Shift` buttons can
 be used to refine the selection. Press OK to apply your choice. It is
 especially important to correctly specify which are the EEG channels.
-MEG types are assigned automatically by SPM and cannot be modified using
-the GUI.
+MEG types are assigned automatically by SPM and, apart from the
+"MEGREF=>MEG" option, cannot be modified using the GUI.
 
 The "Sensors" submenu can be used to supply information about the sensor
 positions to the file. This information is needed to perform 3D source
@@ -367,18 +386,19 @@ If you do not have these fiducials but have other anatomical landmarks
 structural image) it will be possible to use them for coregistration as
 well, but that will require additional input from you. In addition, or
 as a replacement of fiducials a headshape measurement may be used. This
-measurement is done by an operator moving his digitizer pen around on
+measurement is done by an operator moving a digitizer pen around on
 the subject's scalp and generates many more data points than just 3
 fiducials. EEG sensor and fiducial positions can be added to an SPM file
-using the "Load EEG sensors" menu. There are 3 options:
+using the "Load EEG sensors" menu ("Sensors" → "Load EEG sensors").
+There are 3 options:
 
 - "Assign default" - assigning default sensor positions. If this is
   possible, it will be done automatically at conversion but this option
   can be used to revert to default sensor positions after making some
   changes.
 
-- "From a `*.mat` file" - this option is for the kind of files that were
-  used in SPM5 and can also be used for any kind of locations without
+- "From \*.mat file" - this option is for a simple MATLAB format that
+  can be used for any kind of locations without
   trying to get them into one of the standard formats. SPM will ask for
   two files. The sensors file should contain an $N \times 3$ matrix,
   where $N$ is the same as the number of channels whose type is set to
@@ -393,11 +413,11 @@ using the "Load EEG sensors" menu. There are 3 options:
   channel position specification such as `*.sfp` and BESA's `*.elp`. It
   can also read Polhemus files from FIL and FCDC. In general Polhemus
   devices do not have a standard data format so if you are using
-  Polhemus at a different site is is most likely that your Polhemus file
+  Polhemus at a different site it is most likely that your Polhemus file
   will not be recognized by SPM directly. You will need to convert it to
   another format. An `*.sfp` file is the easiest to create (for instance
   in Excel). It is just an ASCII file containing a column of channel
-  labels and 3 columns of cartesian coordinates. Check "fileio"
+  labels and 3 columns of Cartesian coordinates. Check the FieldTrip
   website[^2] for a complete list of supported formats. The file you are
   importing can also contain positions of fiducial points or any other
   named points that do not necessarily correspond to channels. You can
@@ -424,7 +444,9 @@ image, the step described below is not necessary. It is also possible
 that the digitizer measurement is stored with the raw data. Then SPM
 will read it automatically. Otherwise, the additional
 fiducials/headshape file can be loaded using the "Load MEG
-Fiducials/Headshape" menu. The supported formats are the same as for
+Fiducials/Headshape" menu. ("Load MEG sensors" in the same submenu
+replaces the MEG sensor description, e.g. with one read from a different
+raw file of the same system.) The supported formats are the same as for
 electrode locations. It is also possible to create a fiducials/headshape
 MATLAB struct and store it in a `*.mat` file. This file will also be
 recognized by SPM. The struct should be called `shape` and it should
@@ -444,22 +466,23 @@ should also be done if you would like to generate a 2D sensor template
 based on your 3D sensor positions (see below). The 2D-coordinates will
 be used for displaying the data in a topologically meaningful way. This
 is implemented using the "Coregister" option. For details of how this
-option works see the 3D source reconstruction chapter
-<a href="#Chap:eeg:imaging" data-reference-type="ref"
-data-reference="Chap:eeg:imaging">[Chap:eeg:imaging]</a>.
+option works see [Coregistration](eeg_imaging.md#coregistration) on the
+source reconstruction page, which also shows an example of
+the resulting display.
 
-'Define EEG referencing' menu makes it possible to specify the original
-recording reference for EEG data. This is necessary for source
-reconstruction and DCM to work correctly. Most commonly the reference
-one of the sensors and it can be chosen from the list. It can also be a
+'Define EEG referencing' menu ("Sensors" → "Define EEG referencing")
+makes it possible to specify the original recording reference for EEG
+data. This is necessary for source reconstruction and DCM to work
+correctly. Most commonly the reference is one of the sensors and it can
+be chosen from the list ("Select reference sensors"). It can also be a
 combination of two sensors (e.g. averaged ears) or average reference,
-specified by selecting the relevant or all sensors respectively. It
-could be possible to support even more complicated referencing schemes
-(rarely used in research setting) like double banana. That would require
-loading a special montage file where the referencing arrangement is
+specified by selecting the relevant or all sensors respectively. More
+complicated referencing schemes (rarely used in research settings) like
+the bipolar "double banana" can be specified with "Specify montage
+matrix", by loading a montage file where the referencing arrangement is
 specified.
 
-The "2D Projection" menu deals with the generation of representative
+The "2D projection" menu deals with the generation of representative
 2D-coordinates for the sensors. Note that generating 2D-coordinates is
 not obligatory. If the 2D-coordinates are not specified, the sensors
 will be, when displaying, presented in a default square grid. Missing
@@ -473,9 +496,14 @@ files are available in the `EEGtemplates` SPM directory). 2D-coordinates
 can also be generated by projecting the 3D sensor positions to a plane.
 This is done automatically when default 3D coordinates can be assigned,
 and also for MEG. In case of custom EEG sensor positions coregistration
-should be performed first (see above). The resulting 2D-coordinates are
-displayed in SPM's graphics window. You can modify these projected
-2D-coordinates manually by adding, deleting and moving sensors. To
+should be performed first (see above). The existing 2D-coordinates can
+be displayed for editing with "Edit existing EEG" or "Edit existing MEG",
+loaded from a template file with "Load template" or projected from the
+3D positions with "Project 3D (EEG)" or "Project 3D (MEG)". The
+resulting 2D-coordinates are displayed in SPM's graphics window (see
+the figure below). You can modify these projected
+2D-coordinates manually by adding, deleting and moving sensors (menu items
+"Add sensor", "Delete sensor" and "Undo move"). To
 select a sensor, click on its label. The label will change its color to
 green. If you then click at a different location, the sensor will be
 moved to this position. Note that, at this stage, SPM does not check
@@ -483,10 +511,13 @@ whether there is any correspondence between the labels of the
 coordinates and the labels of the channels stored in the SPM file. When
 you are satisfied with the 2D-coordinates, select "Apply" from the menu
 and the coordinates will be assigned to EEG or MEG channels according to
-their labels. Note that 2D-coordinates cannot be assigned to channels of
-other types than M/EEG.
+their labels. "Save template" saves the coordinates as a channel
+template file (see below) for use with other datasets. Note that
+2D-coordinates cannot be assigned to channels of other types than M/EEG.
 
-Remember to save the file using "File/Save" after you finished modifying
+![2D projection of EEG sensor positions in the Prepare tool](../../assets/figures/manual/meeg/preprocessing/prepare_2d.png)
+
+Remember to save the file using "File" → "Save" after you finished modifying
 it using the `Prepare` interface. Your changes will not be saved
 automatically. In case of invoking `Prepare` from the reviewing tool you
 should press the 'OK' button that will appear at the bottom left of the
@@ -501,14 +532,14 @@ information necessary. However, remember, that if you do not supply any
 use 2D-coordinates laid out in a topographically unmeaningful
 rectangular pattern.
 
-A channel template file contains four variables:  
+A channel template file contains four variables:
 
-|                 |     |     |                                                                                                                                                                                                                                                                         |
-|:----------------|:----|:---:|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **`Nchannels`** |     | \-  | The number of channels                                                                                                                                                                                                                                                  |
-| **`Cnames`**    |     | \-  | A cell vector of channel names. Each cell can contain either a string or a cell vector of strings. The latter allows for multiple versions of a given channel name. Case can be ignored, i.e., it doesn't matter whether channel names are in small or capital letters. |
-| **`Cpos`**      |     | \-  | A $2 \times Nchannels$-matrix of channel coordinates on a 2D plane. In $x$- and $y$-direction the minimum coordinate must be $\leq 0.05$ and the maximum coordinate must be $\geq 0.95$.                                                                                |
-| **`Rxy`**       |     | \-  | A factor that determines the ratio of the width of the display plots to their height when displaying the data. Standard is $1.5$.                                                                                                                                       |
+| Variable | Description |
+|:--|:--|
+| `Nchannels` | The number of channels |
+| `Cnames` | A cell vector of channel names. Each cell can contain either a string or a cell vector of strings. The latter allows for multiple versions of a given channel name. Case can be ignored, i.e., it doesn't matter whether channel names are in small or capital letters. |
+| `Cpos` | A $2 \times Nchannels$-matrix of channel coordinates on a 2D plane. In $x$- and $y$-direction the minimum coordinate must be $\leq 0.05$ and the maximum coordinate must be $\geq 0.95$. |
+| `Rxy` | A factor that determines the ratio of the width of the display plots to their height when displaying the data. Standard is $1.5$. |
 
 Note that the channel template files and 3D coordinate files with labels
 (such as `*.sfp`) can contain many more channel labels than your data
@@ -521,14 +552,16 @@ Many of the operations of the 'Prepare' tool can be batched. The
 relevant batch tool is accessed by selecting 'Prepare (batch)' from
 'Convert' menu. One or more tasks can be selected (note that the order
 can matter). The configuration of each task should be clear based on the
-descriptions above and will not be describe in detail here.
+descriptions above and will not be described in detail here (see the
+[batch reference](../docs/spm.meeg.preproc.prepare.md) for the list of
+tasks).
 
-## Integration of SPM and Fieldtrip
+## Integration of SPM and FieldTrip
 
-The SPM distribution includes the latest version of the FieldTrip
+The SPM distribution includes a recent version of the FieldTrip
 toolbox[^3]. FieldTrip is a MATLAB toolbox for MEG and EEG analysis that
 is being developed at the Donders Institute for Brain, Cognition and
-Behaviour at the Radboud University Nijmegen together with collaborating
+Behaviour at Radboud University Nijmegen together with collaborating
 institutes. FieldTrip functions can be used for many kinds of analysis
 which are not supported in SPM proper. However, FieldTrip does not have
 extensive graphical user interface and its functionality should be
@@ -536,17 +569,18 @@ accessed by writing scripts. Full reference documentation for FieldTrip
 including example scripts is available at the FieldTrip website. The SPM
 distribution also contains some documentation, contained as help
 comments in FieldTrip functions. These can be found in the directory
-`external`$\backslash$`fieldtrip`.
+`external/fieldtrip` of SPM. An example of combining SPM and FieldTrip in
+a script is in `man/example_scripts/spm_fieldtrip_integration.m`.
 
-Fieldtrip data structures can be converted to SPM EEG files using the
+FieldTrip data structures can be converted to SPM EEG files using the
 `spm_eeg_ft2spm` function. SPM M/EEG data, once loaded with the function
 `spm_eeg_load` can be converted to FieldTrip format using the methods
 `ftraw` (with syntax `D.ftraw` or `ftraw(D)`) and `fttimelock` (with
 syntax `D.fttimelock` or `fttimelock(D)`). For SPM time-frequency
-datasets `fttimelock` method converts the data to Fieldtrip
+datasets `fttimelock` method converts the data to a FieldTrip
 time-frequency structure.
 
-## Loading data into workspace<span id="sec:load" label="sec:load"></span>
+## Loading data into workspace
 
 If you use the GUI only, there is no need to read this section because
 the functions called by the GUI will read the data automatically.
@@ -588,7 +622,7 @@ struct-like syntax D.chanlabels(1).
 The `meeg` method is a constructor. Called without any arguments it will
 produce a consistent, but empty object. It is also possible to provide
 data dimensions as inputs and create a dataset with default labels etc.
-that can be susbsequently updated using other methods. Most functions in
+that can be subsequently updated using other methods. Most functions in
 SPM create new datasets in a different, more convenient way using
 `clone` method (see below). In SPM, the constructor is called when a
 struct has been loaded into memory by *spm_eeg_load*, and is transformed
@@ -620,8 +654,8 @@ These are methods which return the number of something; they count the
 number of channels, etc. For example, to find out how many channels an
 MEEG object contains, you would use `D.nchannels`, where $D$ is the
 object. Number functions are
-`nchannels, nfrequencies, nsamples, ntrials`. You can also use `size(D)`
-to get all the dimensions of the data array at once.
+`nchannels, nconditions, nfrequencies, nsamples, ntrials`. You can also
+use `size(D)` to get all the dimensions of the data array at once.
 
 ### Reading and manipulation of information
 
@@ -632,21 +666,27 @@ use the method `badchannels`, you can either type `D.badchannels`, which
 returns the indices of all bad channels. You could also change
 information about specific bad channels, e.g.,
 `D.badchannels([43:55], 1)` will flag channels 43 to 55 as bad. You
-could also use `D.badchannels([43:55], ones(1,13)`, i.e. you can either
+could also use `D.badchannels([43:55], ones(1,13))`, i.e. you can either
 use a scalar to change all channels listed, or supply a 0/1-flag for
 each channel. There are other functions which use the same logic. In the
 following we will list these functions and describe briefly what they do
 but won't go into much detail. We believe that you can work it out using
-the badchannels-example.
+the badchannels example and the help text of each method (e.g.
+`help meeg/badchannels`).
+
+Note that methods that change the object return the modified object, and
+the change is not saved to disk until you call `save`. So the full
+command for the example above is `D = D.badchannels(43:55, 1); save(D);`.
 
 #### selectdata
 
 With this method the data can be indexed using channel labels, times and
 condition labels instead of indices which you would usually need to find
 out in your code. For instance
-`D.selectdata(’Cz’, [0.1 0.12], ’Oddball’)` will return the waveforms of
+`D.selectdata('Cz', [0.1 0.12], 'Oddball')` will return the waveforms of
 channel Cz between 100 and 120 ms in peristimulus time for the condition
-"Oddball".
+"Oddball". For time-frequency datasets a frequency range is given before
+the time range.
 
 #### badchannels
 
@@ -656,6 +696,13 @@ Flags/unflags channels as bad.
 
 Flags/unflags trials as bad.
 
+#### badsamples
+
+Returns a channels × samples × trials array of zeros and ones that marks
+the bad data, combining bad channel and bad trial flags with artefact
+events (e.g. marked in the reviewing tool or by artefact detection in
+'Mark' mode). This method can only read the information.
+
 #### chanlabels
 
 This method reads or writes the label of the channels (string). Note
@@ -663,9 +710,12 @@ that the channel labels must be unique.
 
 #### chantype
 
-This method reads or writes the type of a channel (string). Currently,
-the types recognized by SPM are: "EEG", "MEG", "EMG", "EOG", or "Other",
-but in principle type can be any string.
+This method reads or writes the type of a channel (string). Commonly
+used types are "EEG", "MEG" (which is a general term covering the
+specific types "MEGMAG", "MEGGRAD", "MEGPLANAR" and "MEGCOMB"),
+"MEGREF", "EOG", "ECG", "EMG", "LFP" and "Other", but in principle type
+can be any string. Called with channel indices but without types, it
+resets the types of those channels to SPM's default guess.
 
 #### clone
 
@@ -745,8 +795,13 @@ generate (modifiable) scripts for processing other data in the same way.
 #### montage
 
 This method makes it possible to define online montages to apply linear
-transforms to the data without writing it out as a new dataset. See the
-method code for more documentation.
+transforms to the data without writing it out as a new dataset. Its
+first argument is an action: 'add' a montage, 'switch' to a montage (0
+means no montage), 'remove' a montage, or query the montages with
+'getnumber', 'getindex', 'getname' and 'getmontage'. See `help
+meeg/montage` for more documentation and the
+[Montage](#rereferencing-spm_eeg_montage) function for the way to do the
+same in the batch tool.
 
 #### path
 
@@ -755,8 +810,14 @@ This method reads or writes the path, under which the `mat`- and
 
 #### repl
 
-This method returns the number of replications measured for a condition.
-This method is usually only used on single trial data.
+This method reads or writes the number of replications (trials) that
+went into each average, so it is mostly useful for averaged data.
+
+#### sconfounds
+
+This method reads or writes the spatial confounds: topographies of
+artefacts (e.g. eye blinks) used for topography-based artefact correction
+(see [Spatial confounds and topography-based correction](#spatial-confounds-and-topography-based-correction-spm_eeg_spatial_confounds-spm_eeg_correct_sensor_data)).
 
 #### timeonset
 
@@ -767,7 +828,14 @@ instance, if you have a pre-stimulus baseline of 100 ms and the stimulus
 comes at time zero, `timeonset` will be -0.1. In general it is possible
 to define the time axis any way you like and there is no requirement
 that the stimulus comes at 0 or that there is baseline with negative
-times (which was the case in SPM5).
+times.
+
+#### trialtag
+
+This method reads or writes a 'tag' for each trial: any data the user
+would like to attach to the trial. This is useful e.g. to make sure the
+relation between regressors and data is not broken when removing bad
+trials or merging files.
 
 #### trialonset
 
@@ -792,8 +860,9 @@ representation, `transformtype` is set to "TF". For time data, this is
 
 #### type
 
-This method reads and writes the type of the data (string). Currently,
-this string can be "continuous", "single", "evoked", or "grandmean".
+This method reads and writes the type of the data (string). This
+string can be "continuous", "single" (epoched single trials), "evoked"
+(averaged), or "grandmean".
 
 #### units
 
@@ -807,11 +876,12 @@ Some methods can only read information but not change them. These are:
 #### condlist
 
 This method returns a list of unique condition labels in the file. The
-order of this list is important as SPM functions rely on it many cases.
+order of this list is important as SPM functions rely on it in many cases.
 For instance, when averaging an epoched dataset the conditions in the
 averaged file will be in the order of condlist. The order of condlist
 does not have to be the same as physical order of trial on disk and can
-be changed (See 'Sort conditions' below).
+be changed (see 'Sort conditions' in
+[Prepare](#preparing-the-data-after-conversion-and-specifying-batch-inputs)).
 
 #### coor2D
 
@@ -840,6 +910,12 @@ on labels of the relevant data dimension. These include:
   labels can be provided together as a cell array. An additional flag
   'GOOD' or 'BAD' can be provided to return only good or bad trials.
 
+#### selectchannels
+
+This method returns channel indices given a list that can mix channel
+labels and channel types (e.g. `D.selectchannels({'EEG', 'VEOG'})`). It is
+used by the channel selection options of the batch tools.
+
 #### modality
 
 This method returns the modality of the dataset (MEG, EEG, etc.). There
@@ -857,8 +933,8 @@ This method returns the sensor locations structure. There is an
 additional argument for modality ('EEG' or 'MEG') as SPM supports
 datasets with more than one sensor type. The exact way sensors are
 represented depends on the modality and you can find more information in
-Fieldtrip documentation as the sensors structure is produced and used by
-code originally developed at by the Fieldtrip team. Note that in SPM,
+FieldTrip documentation as the sensors structure is produced and used by
+code originally developed by the FieldTrip team. Note that in SPM,
 sensors are not directly linked with channels, unlike for instance in
 EEGLAB. So there is no requirement for the number of sensors and
 channels to match or even for any relation between them. Of course
@@ -880,8 +956,20 @@ arguments can be provided to only convert a subset of the data.
 
 #### fttimelock
 
-Similar to `ftraw` but converts the data to a different kind of
-Fieldtrip structure.
+Similar to `ftraw` but converts the data to a FieldTrip timelock
+structure (or, for time-frequency datasets, a FieldTrip freq structure).
+
+#### check
+
+This method checks the integrity of the object. With an additional
+argument it checks whether the dataset is ready for a particular purpose:
+'3d' for source reconstruction and 'dcm' for DCM. The second output is
+true if the check passed. The reasons for a failure are printed in the
+MATLAB command window.
+
+#### islinked
+
+Returns true if the object is linked to a data file.
 
 ### Manipulations of the data on disk
 
@@ -890,6 +978,11 @@ Fieldtrip structure.
 This function deletes the `mat`- and `dat`-files from the disk. This is
 useful, for instance, in a script to delete the intermediate datasets
 after the next processing step has been completed.
+
+#### rmdata
+
+Deletes only the data (`dat`) file and unlinks the header, keeping the
+header in the workspace.
 
 #### link
 
@@ -908,15 +1001,22 @@ Creates a new empty datafile matching header dimensions.
 
 #### move
 
-Renames or moves a dataset
+Renames or moves a dataset. The argument can be a new path, a new file
+name or both.
 
 #### copy
 
-Makes a copy of the dataset.
+Makes a copy of the dataset under a new name and/or in a different
+folder.
 
 #### save
 
 This method saves the object to the `mat`- and `dat`-files.
+
+#### reload
+
+Reloads the dataset from disk. This is useful e.g. to update the object
+in the workspace after the file has been modified by a batch job.
 
 ### Struct-like interface
 
@@ -928,7 +1028,7 @@ used by some SPM functions. For instance, the results of 3D source
 reconstructions are stored in `D.inv` field for which no methods are
 necessary to access and modify it. You can use this functionality in
 your scripts (try commands like
-`D.myfield = ’hellow world’; disp(D.myfield);`). The methods `rmfield`
+`D.myfield = 'hello world'; disp(D.myfield);`). The methods `rmfield`
 and `isfield` work for these extra-fields as they would if the `meeg`
 object was a struct. Several of the methods support the struct-like
 interface functionality: fieldnames, getfield, rmfield, isfield. The
@@ -956,9 +1056,12 @@ example of epoching this would be an *'e'*. The idea is that by calling
 a sequence of functions on a file, the list of first letters of the file
 name shows (roughly) which preprocessing steps were called to produce
 this file. Note that another way of calling SPM functions and specifying
-all input parameters is to use the batch interface.
+all input parameters is to use the batch interface. The batch reference
+page for each function is linked in the corresponding section below.
 
 ### Epoching the data: `spm_eeg_epochs`
+
+[Batch reference](../docs/spm.meeg.preproc.epoch.md)
 
 Epoching cuts out little chunks of continuous data and saves them as
 "single trials". In M/EEG research, this is a standard data selection
@@ -968,11 +1071,11 @@ epoching is a continuous M/EEG dataset. It can be either data in the
 time domain or time-frequency data.
 
 The epoching function can deal with three different ways of specifying
-trials (chosen under 'How to define trials') . The first way ('Define
+trials (chosen under 'How to define trials'). The first way ('Define
 trial') is to specify trials based on events stored in the dataset. One
 should define the time window in peristimulus time (which will be the
 same for all trials). In addition it is necessary to specify the events
-(triggers) around which the epochs will be "cut' . The user can add
+(triggers) around which the epochs will be cut. The user can add
 multiple entries for all the event types of interest. SPM identifies
 events by their "event type" and "event value". These are strings or
 numbers which the software run by the EEG or MEG vendor uses when
@@ -1008,7 +1111,7 @@ axes. In addition you have to specify `conditionlabels` (a single string
 or a cell array of strings), either one for each trial or one for all
 trials. Using `trl` and `conditionlabels` the user can have full control
 over the way the data are epoched. So if your conditions are defined in
-a more complicated was than just based on a single trigger you should
+a more complicated way than just based on a single trigger you should
 write your own code that will output a file with `trl` and
 `conditionlabels` variables and that file can then be used as input to
 epoching. When a trial definition is created in 'Prepare' GUI both
@@ -1019,9 +1122,10 @@ and 'trl' - ignored. This makes it possible to define trials using GUI
 on a single file and then use the same trial definition mat-file on
 other datasets with the same triggers.
 
-The third trial definition option is only relevant for studies of
-steady-state data (i.e. spectra). It is possible to break the data into
-arbitrary segments with length defined by the user.
+The third trial definition option ('Arbitrary trials') is mainly
+relevant for studies of steady-state data (i.e. spectra). It breaks the
+data into consecutive segments with length ('Trial length', in ms)
+defined by the user.
 
 If the peri-stimulus time starts before zero, the epoched data will be
 baseline-corrected by default, i.e. the mean of the pre-stimulus time is
@@ -1040,21 +1144,37 @@ dataset name after epoching. The default prepended output letter is
 
 ### Filtering the data: `spm_eeg_filter`
 
+[Batch reference](../docs/spm.meeg.preproc.filter.md)
+
 Continuous or epoched data can be filtered, over time, with a low-,
-high-, stop- or bandpass-filter. SPM uses a Butterworth filter to do
-this. Phase delays are minimised by using MATLAB 's `filtfilt` function
-which filters the data twice, forwards and backwards. The batch
-interface makes it possible to define filter type, band, cutoff
-frequencies, direction and order. The default prepended output letter is
-*'f'*.
+high-, stop- or bandpass-filter. The filter can be either a Butterworth
+IIR filter (the default, of order 5 by default) or a FIR filter; the
+filtering itself is done by FieldTrip's `ft_preproc_*filter` functions.
+By default ('Zero phase' direction) the data are filtered twice,
+forwards and backwards, which removes the phase delay. 'Forward' and
+'Backward' directions filter only once, which may be preferable when
+causality matters, e.g. when one does not want activity after an event to
+leak into the time before it. The batch interface makes it possible to
+define filter type, band, cutoff frequencies, direction and order. The
+default prepended output letter is *'f'*.
+
+Filtering should preferably be done on continuous data, before epoching,
+because filtering short epochs creates edge artefacts. If filtering
+epoched data is unavoidable (e.g. to low-pass filter an average), make
+sure the epochs are long enough and crop the edges afterwards (see
+[Cropping](#cropping-spm_eeg_crop)).
 
 ### Baseline correction: `spm_eeg_bc`
 
-This function subtracts the baseline from channel data. You will be
-asked to specify the baseline period in ms (e.g. \[-100 0\]). A new
+[Batch reference](../docs/spm.meeg.preproc.bc.md)
+
+This function subtracts the baseline from channel data. You will need to
+specify the baseline period in ms (e.g. \[-100 0\]). A new
 dataset will be written out with the name prepended by *'b'*.
 
 ### Artefact detection and rejection: `spm_eeg_artefact`
+
+[Batch reference](../docs/spm.meeg.preproc.artefact.md)
 
 Some trials not only contain neuronal signals of interest, but also a
 large amount of signal from other sources like eye movements or muscular
@@ -1062,11 +1182,36 @@ activity. These signal components are referred to as artefacts. There
 are many kinds of artefacts and many methods for detecting them. The
 artefact detection function in SPM is, therefore, extendable and can
 automatically detect and use plugin functions that implement particular
-detection algorithms. Simple algorithms presently implemented include
-thresholding of the data, thresholding of the difference between
-adjacent samples (to detect jumps), thresholding peak-to-peak amplitude
-and detection of flat segments. Channels containing artefacts in large
-proportion of the trials are automatically marked as bad.
+detection algorithms (functions called `spm_eeg_artefact_*.m` in the
+SPM directory). The algorithms presently implemented are:
+
+- 'threshchan' - thresholding of the absolute amplitude of the data;
+- 'peak2peak' - thresholding of the peak-to-peak amplitude;
+- 'jump' - thresholding of the difference between adjacent samples (to
+  detect jumps);
+- 'flat' - detection of flat segments;
+- 'zscore' and 'zscorediff' - thresholding of the z-scored data or
+  z-scored differences between samples, useful when channels have very
+  different amplitudes;
+- 'nans' - detection of missing data (NaNs);
+- 'eyeblink', 'saccade' and 'heartbeat' - detection of eye blinks,
+  saccades and heartbeats in a specified channel (e.g. VEOG or ECG). These
+  are meant for 'Mark' mode, with the resulting events used to define
+  spatial confounds or to epoch on the artefacts (see
+  [Spatial confounds](#spatial-confounds-and-topography-based-correction-spm_eeg_spatial_confounds-spm_eeg_correct_sensor_data));
+- 'events' - marking as bad the periods around particular events.
+
+The function has two modes. In 'Reject' mode (the default, for epoched
+data) trials containing artefacts are flagged as bad. Channels
+containing artefacts in a large proportion of the trials (above 'Bad
+channel threshold', 0.2 by default) are flagged as bad. In 'Mark' mode
+(which also works on continuous data) the artefacts are stored as events
+of type 'artefact_<method>', which mark the bad periods for particular
+channels. Such events can be viewed in the
+[reviewing tool](eeg_review.md), used for epoching, or used later to
+reject trials that overlap with them (the bad samples can be retrieved
+with the `badsamples` method). The 'Append' option determines whether
+new artefacts are added to the ones already marked or replace them.
 
 Note that the function only indicates which trials are artefactual or
 clean and subsequent processing steps (e.g. averaging) will take this
@@ -1074,22 +1219,30 @@ information into account. However, no data is actually removed from the
 `*.dat` file. The `*.dat` file is actually copied over without any
 change. The default prepended output letter is *'a'*.
 
-Click on "File name" and select the dataset. Double click "How to look
-for artefacts" and a new branch will appear. It is possible to define
-several sets of channels to scan and one of the several different
-methods for artefact detection. For each detection method there are
-specific configuration parameter (e.g. for thresholding - the threshold
-value).
+To configure the batch, select the dataset under "File Name". Under "How
+to look for artefacts", add one or more "Method" entries. For each of
+them select a set of channels to scan and one of the detection
+algorithms. For each detection algorithm there are specific configuration
+parameters (e.g. for thresholding - the threshold value). This makes it
+possible e.g. to use different thresholds for EEG and EOG channels.
 
 ### Downsampling: `spm_eeg_downsample`
+
+[Batch reference](../docs/spm.meeg.preproc.downsample.md)
 
 The data can be downsampled to any sampling rate. This is useful if the
 data were acquired at a higher sampling rate than one needs for making
 inferences about low-frequency components. For example, resampling from
 1000 Hz to 200 Hz would cut down the resulting file size to 20% of the
-original file size. The prepended output letter is *'d'*.
+original file size. Several resampling methods are available: 'resample'
+(MATLAB's `resample` function with anti-alias filtering, the default),
+'decimate', 'downsample' (just taking every n-th sample, with no
+filtering, so the data should be low-pass filtered first) and 'fft'.
+The prepended output letter is *'d'*.
 
 ### Rereferencing: `spm_eeg_montage`
+
+[Batch reference](../docs/spm.meeg.preproc.montage.md)
 
 Sometimes it is necessary to re-reference the data to a new reference.
 For sensor level analysis it can be useful to use a reference that
@@ -1111,20 +1264,23 @@ new dataset. 'Switch' can switch between previously defined montages,
 switching to it and 'Clear' removes online montages and returns back to
 the original channel set.
 
-A montage is specified by a textttmat-file, which contains a struct with
+A montage is specified by a mat-file, which contains a struct with
 3 fields: `labelnew` (labels of new channels), `labelorg` (labels of
 original channels), and the montage-matrix `tra` ("tra" as in
-transform). Montages files can be generated and edited using 'Prepare'
-GUI.
+transform). Montage files can be generated and edited using 'Prepare'
+GUI (see above). In 'Switch' mode a montage can be chosen either by its
+name or by its index.
 
-Finally, you need to specify whether you want to "keep the other
+Finally, you need to specify whether you want to "Keep other
 channels". There may be channels that are not involved in the montage.
-For instance, if you the apply montage defined for your EEG channels but
+For instance, if you apply a montage defined for your EEG channels but
 there are also EOG or trigger channels in the file. If you answer "yes",
 they will just be copied to the new file unaffected. If you answer "no"
 they will not be included in the new file.
 
 ### Grand mean: `spm_eeg_grandmean`
+
+[Batch reference](../docs/spm.meeg.averaging.grandmean.md)
 
 The grand mean is usually understood as the average of evoked responses
 over subjects. The grand mean function in SPM is typically used to do
@@ -1138,29 +1294,36 @@ You will need to specify the name of the output file.
 
 ### Merge: `spm_eeg_merge`
 
+[Batch reference](../docs/spm.meeg.preproc.merge.md)
+
 Merging several MEEG files can be useful for concatenating multiple
 sessions of a single subject. Another use is to merge files and then use
 the display tool on the concatenated file to be able to display in the
 same graph data coming from different files. This is the preferred way
 in SPM to display data together that is split up into several files. The
-merged file will be written into the current working directory. The
-prepended output letter is *'c'*.
+merged file will be written into the current working directory and named
+after the first input file. The prepended output letter is *'c'*.
 
-You should specify what to do with condition labels. The simplest option
-is to keep them the same. This might be useful for instance when you
-have several sessions for one subject with the same conditions in all
-files. In other cases, however, it might be helpful to rename the
-conditions like "condition A" to something like "condition A, session
-1", etc. The simplest way to do it is to append the name of the original
-file to the condition labels. There is also a possibility to specify
-more sophisticated 'recoding rules' (see the documentation in the
-function header). This is mostly useful for writing scripts.
+You should specify what to do with condition labels, using one or more
+'recoding rules'. The default rule keeps the labels the same. This might
+be useful for instance when you have several sessions for one subject
+with the same conditions in all files. In other cases, however, it might
+be helpful to rename the conditions like "condition A" to something like
+"condition A, session 1", etc. Each rule specifies the files it applies
+to and the original labels it applies to (both as regular expressions)
+and the new label, in which the special tokens `#labelorg#` and `#file#`
+are replaced by the original label and the original file name. So the
+new label `#labelorg# #file#` appends the name of the original file to
+each condition label. When several rules match, the later ones have
+precedence.
 
 The function will first check whether there are at least two files, and
 whether all data are consistent with each other, i.e., have the same
 number of channels, time points, and sampling rate.
 
 ### Multimodal fusion: `spm_eeg_fuse`
+
+[Batch reference](../docs/spm.meeg.preproc.fuse.md)
 
 SPM supports datasets containing simultaneously recorded MEG and EEG.
 For imaging source reconstruction it is possible to use both modalities
@@ -1177,6 +1340,8 @@ to do in the case an experiment with highly reproducible ERP/ERF.
 
 ### Cropping: `spm_eeg_crop`
 
+[Batch reference](../docs/spm.meeg.preproc.crop.md)
+
 The 'Crop' function can be used to remove part of the data, particularly
 the edges of trials. This is useful if the trials were originally made
 longer than necessary to absorb edge artefacts like filter ringing and
@@ -1185,12 +1350,14 @@ possible to remove frequencies and channels.
 
 ### Combine planar: `spm_eeg_combineplanar`
 
+[Batch reference](../docs/spm.meeg.preproc.combineplanar.md)
+
 This functionality is specific to MEG systems with planar gradiometers
-(of which most common is the Neuromag system). It can also be applied to
+(of which the most common is the MEGIN, formerly Neuromag, system). It can also be applied to
 MEG datasets converted to synthetic planar gradient. Planar gradiometers
-come in pairs corresponding to two directions of the magnetic field in a
-plain parallel to the head surface. To interpret the data from this
-sensors it is convenient to combine them. This can be done for data in
+come in pairs corresponding to two directions of the magnetic field
+gradient in a plane parallel to the head surface. To interpret the data
+from these sensors it is convenient to combine them. This can be done for data in
 the time domain, in which case RMS is computed or time-frequency data in
 which case the data for the two directions are summed. Note that it is
 important to put the 'Combine planar' step in the right place in the
@@ -1200,55 +1367,119 @@ the 'Combine planar' step would usually precede the rescaling step. Note
 also that combining planar channels is a nonlinear step so these
 channels cannot be used for source reconstruction or DCM.
 
-You should choose whether to replace the original planar channels with
-combined, add them in addition to the original ones, replace all MEG
-channels with combined planar or only keep combined planar and discard
-all others.
+You should choose ('Copying mode') whether to add the combined channels
+in addition to the original ones ('Append'), replace the original planar
+channels with combined ('Replace planar'), replace all MEG channels with
+combined planar ('Replace all MEG') or only keep combined planar and
+discard all others ('Only keep combined').
 
 ### Data reduction: `spm_eeg_reduce`
 
-This function can be used to reduce data dimensionality by projecting
-the data on a small number of spatial components (e.g. PCA). This is an
-extendable function where new reduction methods can be added.
+[Batch reference](../docs/spm.meeg.preproc.reduce.md)
 
-### Time-frequency decomposition: `spm_eeg_tf`<span id="sec:tf" label="sec:tf"></span>
+This function can be used to reduce data dimensionality by projecting
+the data on a small number of spatial components. This is an
+extendable function where new reduction methods can be added as plugins
+(`spm_eeg_reduce_*.m`). The methods presently implemented are PCA
+('pca' and 'pca_adapt'), canonical variates analysis ('cva'), the
+imaginary part of the cross-spectral density ('imagcsd') and spatial
+whitening ('whiten'). You can choose whether to keep the original
+channels in addition to the components and whether to keep the channels
+not used for the reduction.
+
+### Spatial confounds and topography-based correction: `spm_eeg_spatial_confounds`, `spm_eeg_correct_sensor_data`
+
+Batch reference: [Define spatial confounds](../docs/spm.meeg.preproc.sconfounds.md),
+[Correct sensor data](../docs/spm.meeg.preproc.correct.md)
+
+An alternative to rejecting trials with artefacts such as eye blinks is
+to remove the artefacts from the data using their characteristic scalp
+topographies. This is done in two steps, both available only in the
+batch tool. First 'Define spatial confounds' stores the artefact
+topographies with the dataset (see the `sconfounds` method). They can be
+computed by SVD of the data around artefact events (e.g. eye blinks
+marked by artefact detection in 'Mark' mode, after epoching around
+them), loaded from another SPM dataset or from a BESA `*.bsa` file, or
+crudely derived from standard locations of the eyes. 'Clear' removes the
+previously defined confounds. Then 'Correct sensor data' removes the
+confounds from the data, either by signal-space projection ('SSP', which
+removes more but also distorts the data more) or using the method of
+Berg and Scherg ('Berg', which models the brain activity too and needs a
+forward model to have been defined for the dataset, see
+[source reconstruction](eeg_imaging.md)). The prepended output letter is
+*'T'*. The procedure is described in detail in the
+[artefact removal tutorial](../../tutorials/MEEG/artefact.md).
+
+### Time-frequency decomposition: `spm_eeg_tf`
+
+[Batch reference](../docs/spm.meeg.tf.tf.md)
 
 The time-frequency decomposition is extendable and can automatically
-detect and use plugin functions that implement particular spectral
-estimation algorithms. Algorithms presently implemented include
-continuous Morlet wavelet transform, Hilbert transform and multitaper
-spectral estimation. The result is written to one or two result files,
+detect and use plugin functions (`spm_eeg_specest_*.m`) that implement
+particular spectral estimation algorithms. Algorithms presently
+implemented are the continuous Morlet wavelet transform ('morlet'),
+filtering followed by Hilbert transform ('hilbert'), multitaper
+time-frequency estimation ('mtmconvol') and multitaper spectrum of the
+whole trial ('mtmfft', which produces a spectrum with no time
+dimension). The result is written to one or two result files,
 one containing the instantaneous power and the other, optionally
 written, the phase estimates (phase estimation is not possible for all
 algorithms). One can select the channels and frequencies for which power
 and phase should be estimated. For power, the prepended output letters
 are *tf\_*, for phase *tph\_*.
 
-### Rescaling and baseline correction of time-frequency: `spm_eeg_tf_rescale`<span id="sec:tfrescale" label="sec:tfrescale"></span>
+### Rescaling and baseline correction of time-frequency: `spm_eeg_tf_rescale`
+
+[Batch reference](../docs/spm.meeg.tf.rescale.md)
 
 Usually raw event-related power is not the most informative thing to
 look at (although contrasts of raw power between conditions can be
 informative). To see the event-related effects better the power should
 be either transformed or baseline-corrected separately for each
 frequency. There are several different ways to do this and they are
-implemented in `spm_eeg_tf_rescale` function. 'LogR' method first
+implemented in `spm_eeg_tf_rescale` function. 'Log Ratio' method first
 computes the log of power and then baseline-corrects and scales the
-result to produce values in dB. 'Diff' just does simple baseline
-subtraction. 'Rel' expresses the power in % of the baseline units.
-Finally 'Log' and 'Sqrt' options just compute the respective functions
-without baseline-correction. If necessary, you will need to specify the
-baseline period. Optionally the baseline can come from a different
-dataset. This can be useful e.g. to baseline correct response-locked
-data using a pre-stimulus baseline.
+result to produce values in dB. 'Difference' just does simple baseline
+subtraction. 'Relative' expresses the power in % of the baseline units.
+'Zscore' subtracts the baseline mean and divides by its standard
+deviation. 'Log', 'Log+eps' (log of power plus a small constant, to
+avoid boosting very low values) and 'Sqrt' options just compute the
+respective functions without baseline-correction, and 'None' just copies
+the data (useful when building batch pipelines). If necessary, you will
+need to specify the baseline period. For epoched data, the baseline can
+be pooled across trials, which avoids a bias that may arise from
+normalising each trial by its own baseline. Optionally the baseline can
+come from a different dataset. This can be useful e.g. to baseline
+correct response-locked data using a pre-stimulus baseline. The default
+prepended output letter is *'r'*.
 
 ### Averaging over time or frequency: `spm_eeg_avgtime`, `spm_eeg_avgfreq`
+
+Batch reference: [Average over time](../docs/spm.meeg.tf.avgtime.md),
+[Average over frequency](../docs/spm.meeg.tf.avgfreq.md)
 
 These functions can be used to average time-frequency data over time or
 frequency and save the results as M/EEG datasets. This is useful when
 subsequently additional processing steps need to be carried out (e.g.
 rescaling).
 
+### Cross-frequency coupling: `spm_eeg_cfc`
+
+[Batch reference](../docs/spm.meeg.tf.cfc.md)
+
+This function performs a GLM-based analysis of cross-frequency coupling
+in time-frequency data (van Wijk et al., 2015, *J Neurosci Methods*
+240:139-148). The power at each frequency in the selected window is
+modelled by regressors of interest (such as the phase or amplitude of a
+lower frequency signal) and confounds, both defined by plugin functions
+(`spm_eeg_regressors_*.m`). The results are written as images (in a
+directory named after the dataset with an optional prefix) that can
+then enter statistical analysis. For continuous data, the analysis is
+done in windows of specified length.
+
 ### Averaging: `spm_eeg_average`
+
+[Batch reference](../docs/spm.meeg.averaging.average.md)
 
 Averaging of single trial data is the crucial step to obtain the evoked
 or induced response. When averaging single trial data, single trials are
@@ -1259,10 +1490,10 @@ estimates weights, lying between 0 and 1, that indicate how artefactual
 a particular sample in a trial is. Later on, when averaging to produce
 evoked responses, each sample is weighted by this number. For example,
 if the weight of a sample is close to zero, it doesn't have much
-influence in the average, and is effectively treated like an artefact.If
+influence in the average, and is effectively treated like an artefact. If
 you choose robust averaging, you will be given an option to save the
 weights as a separate dataset which is useful for finding out what parts
-od the data were downweighted and adjusting the parameters if necessary.
+of the data were downweighted and adjusting the parameters if necessary.
 Then you should choose whether to compute the weights by condition (as
 opposed to for all the trials pooled together). When there are
 approximately equal numbers of trials in each condition, it is probably
@@ -1279,12 +1510,18 @@ Robust averaging can be applied to either time or time-frequency data.
 In the case of time data if you applied a low-pass filter before
 averaging it is advised to apply it again after averaging because
 differential weighting of adjacent points may re-introduce
-high-frequencies into the data.
+high-frequencies into the data. Another option of robust averaging,
+'Remove bad data', replaces the data marked as bad (e.g. by artefact
+detection in 'Mark' mode) by NaNs so that they do not contribute to the
+average. Be aware that if there are no good data for some samples, NaNs
+will remain in the average.
 
 For phase data it is possible to compute phase-locking value (a.k.a.
 inter-trial coherence) instead of averaging the phase.
 
 ### Contrast over epochs: `spm_eeg_contrast`
+
+[Batch reference](../docs/spm.meeg.averaging.contrast.md)
 
 As an extension to the averaging functionality, SPM can also be used to
 compute linear combinations of single trials or evoked responses. For
@@ -1306,14 +1543,21 @@ weighted by the number of measurements within each trial type. The 'yes'
 choice is useful when combining multiple conditions into one. The 'no'
 choice is useful when computing differences between responses.
 
-### Copy: `spm_eeg_copy`
+### Copy and delete: `spm_eeg_copy`, `spm_eeg_delete`
+
+Batch reference: [Copy](../docs/spm.meeg.other.copy.md),
+[Delete](../docs/spm.meeg.other.delete.md)
 
 This function makes it possible to make a copy of a dataset. It won't
 work just to copy and rename the files because the name of the data file
-is stored in the header file and this should be updated. You will be
-asked to specify the new dataset name.
+is stored in the header file and this should be updated. You will need
+to specify the new dataset name. Similarly, 'Delete' removes both the
+`mat` and the `dat` file of a dataset. Both are available in the 'Other'
+menu of the M/EEG GUI.
 
 ### Remove bad trials: `spm_eeg_remove_bad_trials`
+
+[Batch reference](../docs/spm.meeg.preproc.remove.md)
 
 This function physically removes trials marked as bad from a dataset.
 This can be useful, for instance, before time-frequency computation as
@@ -1322,9 +1566,25 @@ circumstances when it is necessary to remove trials from a dataset (for
 instance to get rid of some unused condition) these trials can be first
 marked as bad and then removed using this function.
 
-## Displaying data with SPM M/EEG <span class="smallcaps">Review</span>
+### Other functions
 
-The SPM M/EEG <span class="smallcaps">Review</span> tool displays the
+A few M/EEG functions in the batch tool are not described on this page:
+
+- The "Modelling" section of the M/EEG batch contains the
+  [convolution modelling](../docs/spm.meeg.modelling.convmodel.md) of
+  continuous data (also available as "Specify 1st-level" in the M/EEG
+  GUI) and the [generation of regressors](../docs/spm.meeg.modelling.eegreg.md)
+  for it. These are described in the
+  [M/EEG convolution modelling tutorial](../../tutorials/MEEG/meeg_firstlevel.md).
+- The "OPM Preprocessing" section contains tools for data from
+  optically pumped magnetometers: [creating a dataset](../docs/spm.meeg.OPM.create.md)
+  from raw OPM data, [synthetic gradiometry](../docs/spm.meeg.OPM.denoise.md)
+  and [epoching on triggers](../docs/spm.meeg.OPM.epoch.md). See the
+  [OPM tutorials](../../tutorials/opm/index.md).
+
+## Displaying data with SPM M/EEG Review
+
+The SPM M/EEG Review tool displays the
 data, events, trials and source reconstructions of a dataset, and lets
 you mark bad channels, trials and segments and edit the information
 stored with the data. It can be called from the main SPM GUI under
@@ -1333,7 +1593,7 @@ described in [Reviewing M/EEG data](eeg_review.md).
 
 ## Script generation
 
-Another way of batching jobs is by using scripts, written in MATLAB .
+Another way of batching jobs is by using scripts, written in MATLAB.
 You can generate these scripts automatically. To do this, you first have
 to analyze one data set using the GUI or batch system. Whenever a
 preprocessing function is called, all the input arguments, once they
@@ -1343,36 +1603,40 @@ used on a data set, but also to generate a script that repeats the same
 analysis steps. The big difference is that, this time, no more GUI
 interactions are necessary because the script already has all the input
 arguments which you gave during the first run. The history of an `meeg`
-object can be accessed by `D.history`.  
-  
+object can be accessed by `D.history`.
+
 To generate a script from the history of an SPM MEEG file, open the file
-in the M/EEG <span class="smallcaps">Review</span> facility and select
+in the M/EEG Review facility and select
 the `info` tab: a `history` tab is then available that will display all
-the history of the file. Clicking the <span class="smallcaps">Save as
-script</span> button will ask for the filename of the MATLAB script to
+the history of the file (see
+[the history sub-tab](eeg_review.md)). Clicking the `Save as
+script` button will ask for the filename of the MATLAB script to
 save and the list of processing steps to save (default is all but it is
 possible to select only a subset of them). This will generate a script,
 which, when run, repeats the analysis. The script can also be obtained
-by directly calling the function `spm_eeg_history`.  
-  
+by directly calling the function `spm_eeg_history`.
+
 Of course, this script can not only be used to repeat an analysis, but
 the script can also be seen as a template that can be reused for other
 analyses. One needs minimal MATLAB knowledge for these changes. For
 example, you can replace the filenames to preprocess a different
 subject. Or you can change parameters and then re-run the analysis. We
-have prepared an example, using the same example data set, as in the
-previous subsection to demonstrate this (see the file
-`man`$\backslash$`example_scripts`$\backslash$`history_subject1.m`).
+have prepared an example, using the data set of the
+[EEG mismatch negativity tutorial](../../tutorials/MEEG/mmn/index.md),
+to demonstrate this (see the file
+`man/example_scripts/history_subject1.m` in the SPM directory; the same
+analysis set up with the batch tool is in
+`man/example_scripts/EEG_MMN_subject1_batch.m`).
 With a script, you could also use object methods directly, e.g. add a
-line like `D=badchannels(D, 23, 1)`, which flags channel 23 as bad (see
-also our example script after the filtering step). To run the example
+line like `D = badchannels(D, 23, 1)`, which flags channel 23 as bad (see
+also the example script after the filtering step). To run the example
 script on your computer, you need the data set that you can download
-from the SPM webpage ([^9]).
+from the SPM website[^4].
 
-[^1]: fileio: <http://fieldtrip.fcdonders.nl/development/fileio>
+[^1]: fileio: <https://www.fieldtriptoolbox.org/development/module/fileio/>
 
-[^2]: fileio: <http://fieldtrip.fcdonders.nl/dataformat>
+[^2]: Supported data formats: <https://www.fieldtriptoolbox.org/faq/dataformat/>
 
-[^3]: FieldTrip: <http://fieldtrip.fcdonders.nl/>
+[^3]: FieldTrip: <https://www.fieldtriptoolbox.org/>
 
-[^9]: <http://www.fil.ion.ucl.ac.uk/spm/data/eeg_mmn/>
+[^4]: <https://www.fil.ion.ucl.ac.uk/spm/data/eeg_mmn/>
